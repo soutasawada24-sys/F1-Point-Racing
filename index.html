@@ -161,20 +161,28 @@
       border-radius: 4px;
       transition: width 0.06s linear;
     }
-    .badge {
+    /* 複数イベントを別々のタグとして横に並べるコンテナ */
+    .badge-container {
       position: absolute;
       left: 6px;
       top: 50%;
       transform: translateY(-50%);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      pointer-events: none;
+    }
+    .badge {
       font-size: 10px;
       font-weight: bold;
-      padding: 1px 5px;
+      padding: 1px 6px;
       border-radius: 3px;
       color: #fff;
       white-space: nowrap;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.45);
     }
-    .badge-boost { background: rgba(46, 160, 67, 0.92); }
-    .badge-stall { background: rgba(218, 54, 51, 0.92); }
+    .badge-boost { background: rgba(46, 160, 67, 0.95); }
+    .badge-stall { background: rgba(218, 54, 51, 0.95); }
     .badge-pit { background: rgba(137, 87, 229, 0.95); }
     .pts-info {
       width: 235px;
@@ -361,7 +369,6 @@
   </div>
 
   <script>
-    // 2026年12月26日時点の実際の2026 F1ドライバーズランキング順（主要22名）
     const DRIVERS_DATA = [
       { name: "キミ・アントネッリ", color: "#27F4D2", realRank: 1, realPts: 442 },
       { name: "マックス・フェルスタッペン", color: "#3671C6", realRank: 2, realPts: 341 },
@@ -387,9 +394,9 @@
       { name: "セルジオ・ペレス", color: "#F5C518", realRank: 22, realPts: 0 }
     ];
 
-    const SEASON_DURATION = 300; // 5分
-    const PIT_INTERVAL = 60;     // 1分ごと
-    const PIT_DURATION = 10;     // 10秒停止
+    const SEASON_DURATION = 300;
+    const PIT_INTERVAL = 60;
+    const PIT_DURATION = 10;
 
     let drivers = [];
     let running = false;
@@ -432,7 +439,6 @@
         color: d.color,
         realRank: d.realRank,
         realPts: d.realPts,
-        // 実際の2026年順位が高いほど強く有利になる係数（1位: 約1.70倍、22位: 1.00倍）
         strengthFactor: 1.0 + Math.pow((22 - d.realRank) / 21, 1.35) * 0.70,
         seasonPoints: 0,
         totalPoints: 0,
@@ -455,7 +461,7 @@
           <div class="name"><span class="real-pos">[実${d.realRank}]</span>${d.name}</div>
           <div class="bar-wrap">
             <div class="bar" style="background:${d.color};"></div>
-            <div class="badge" style="display:none;"></div>
+            <div class="badge-container"></div>
           </div>
           <div class="pts-info">
             <span class="pts-season">0</span>
@@ -598,7 +604,6 @@
       });
       renderRecordsPage();
 
-      // 整列せず、最終記録のまま停止して次シーズンスタート待ちにする
       drivers.forEach((d) => {
         d.boostUntil = 0;
         d.stallUntil = 0;
@@ -617,7 +622,6 @@
       const dt = 0.05;
       seasonTime += dt;
 
-      // 通常ポイント増加：2026年実際のランキング上位ほど明確に有利（1位約1.70倍〜22位1.00倍）
       drivers.forEach((d) => {
         if (isInPit(d)) return;
         const baseGain = (Math.floor(Math.random() * 110) + 40) * d.strengthFactor;
@@ -629,7 +633,6 @@
         d.totalPoints += gain;
       });
 
-      // 1分ごと：4人ピットストップ（10秒停止＆イベント無効・全員均等確率）
       if (seasonTime >= nextPitTime && seasonTime < SEASON_DURATION) {
         nextPitTime += PIT_INTERVAL;
         const pitDrivers = pickUniqueWeighted(drivers, 4, () => 1);
@@ -641,7 +644,6 @@
         addLog(`🛞 ピットストップ（10秒停止）：${pitDrivers.map((d) => d.name).join("・")}`, "#a371f7");
       }
 
-      // 3秒ごと：ブースト3人（重複なし）＋ ビッグボーナス3人（重複なし／重なりOK）
       if (seasonTime >= nextBoostBonusTime) {
         nextBoostBonusTime += 3;
         const pool = getActiveDrivers();
@@ -672,7 +674,6 @@
         addLog("🔥 全員が今季30,000pt突破！5秒ごとのマイナスイベントが解禁されました！", "#d29922");
       }
 
-      // 5秒ごと：失速3人（重複なし）＋ マイナス3人（重複なし／違うイベント同士の重なりOK）
       if (seasonTime >= nextStallPenaltyTime) {
         nextStallPenaltyTime += 5;
         const pool = getActiveDrivers();
@@ -746,18 +747,22 @@
         const pct = Math.min(100, (d.seasonPoints / maxBarPts) * 100);
         d.el.querySelector(".bar").style.width = `${pct}%`;
 
-        const badge = d.el.querySelector(".badge");
-        const tags = [];
-        if (isInPit(d)) tags.push(`PIT ${Math.ceil(d.pitUntil - seasonTime)}s`);
-        if (seasonTime < d.boostUntil) tags.push(`${d.boostMult}x`);
-        if (seasonTime < d.stallUntil) tags.push("失速0.1x");
-
-        if (tags.length > 0 && !waitingNextSeasonStart) {
-          badge.style.display = "inline-block";
-          badge.className = "badge " + (isInPit(d) ? "badge-pit" : (seasonTime < d.stallUntil && seasonTime >= d.boostUntil ? "badge-stall" : "badge-boost"));
-          badge.textContent = tags.join("・");
+        // イベントごとに色分けされた別々のタグを横に並べる
+        const badgeContainer = d.el.querySelector(".badge-container");
+        if (!waitingNextSeasonStart) {
+          const badges = [];
+          if (isInPit(d)) {
+            badges.push(`<span class="badge badge-pit">PIT ${Math.ceil(d.pitUntil - seasonTime)}s</span>`);
+          }
+          if (seasonTime < d.boostUntil) {
+            badges.push(`<span class="badge badge-boost">${d.boostMult}x</span>`);
+          }
+          if (seasonTime < d.stallUntil) {
+            badges.push(`<span class="badge badge-stall">失速0.1x</span>`);
+          }
+          badgeContainer.innerHTML = badges.join("");
         } else {
-          badge.style.display = "none";
+          badgeContainer.innerHTML = "";
         }
 
         d.el.querySelector(".pts-season").textContent = d.seasonPoints.toLocaleString();
@@ -773,7 +778,6 @@
         }
       });
 
-      // 通算ポイントランキング（下）
       const totalSorted = [...drivers].sort((a, b) => b.totalPoints - a.totalPoints);
       totalRankingGrid.innerHTML = totalSorted
         .map((d, i) => `
