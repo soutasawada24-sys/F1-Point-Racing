@@ -82,11 +82,36 @@
     @media (max-width: 1080px) {
       .layout { grid-template-columns: 1fr; }
     }
-    .chart-box, .side-box, .records-page {
+    .chart-box, .side-box, .records-page, .total-ranking-box {
       background: #161b22;
       border: 1px solid #30363d;
       border-radius: 8px;
       padding: 12px;
+    }
+    .total-ranking-box {
+      margin-top: 14px;
+    }
+    .total-ranking-box h2 {
+      font-size: 15px;
+      color: #58a6ff;
+      margin-bottom: 8px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #30363d;
+    }
+    .total-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 6px 14px;
+      font-size: 12.5px;
+    }
+    .total-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 8px;
+      background: #0d1117;
+      border-radius: 4px;
+      border-left: 3px solid #30363d;
     }
     .chart {
       position: relative;
@@ -110,12 +135,17 @@
       color: #8b949e;
     }
     .name {
-      width: 165px;
+      width: 195px;
       font-size: 12px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       text-align: right;
+    }
+    .real-pos {
+      font-size: 10px;
+      color: #8b949e;
+      margin-right: 4px;
     }
     .bar-wrap {
       flex: 1;
@@ -270,46 +300,53 @@
 
   <div class="ticker" id="ticker">「スタート」ボタンを押してSeason 1を開始してください！</div>
 
-  <div class="layout" id="racePage">
-    <div class="chart-box">
-      <div class="chart-header">
-        <span style="width:24px;text-align:right;">順</span>
-        <span style="width:165px;text-align:right;">ドライバー</span>
-        <span style="flex:1;">シーズンポイント推移</span>
-        <span style="width:235px;display:flex;justify-content:space-between;">
-          <span style="min-width:72px;text-align:right;">今季pt</span>
-          <span style="min-width:58px;text-align:right;">1位差</span>
-          <span style="min-width:86px;text-align:right;">通算pt</span>
-        </span>
+  <div id="raceView">
+    <div class="layout">
+      <div class="chart-box">
+        <div class="chart-header">
+          <span style="width:24px;text-align:right;">順</span>
+          <span style="width:195px;text-align:right;">ドライバー（2026実順位）</span>
+          <span style="flex:1;">シーズンポイント推移</span>
+          <span style="width:235px;display:flex;justify-content:space-between;">
+            <span style="min-width:72px;text-align:right;">今季pt</span>
+            <span style="min-width:58px;text-align:right;">1位差</span>
+            <span style="min-width:86px;text-align:right;">通算pt</span>
+          </span>
+        </div>
+        <div class="chart" id="chart"></div>
       </div>
-      <div class="chart" id="chart"></div>
+
+      <div class="side-box">
+        <div class="side-section">
+          <h2>🏆 優勝回数ランキング</h2>
+          <div class="list" id="winRanking"><div>まだ優勝記録がありません</div></div>
+        </div>
+
+        <div class="side-section">
+          <h2>🔥 優勝時ポイント歴代TOP</h2>
+          <div class="list" id="highScoreRanking"><div>まだ優勝記録がありません</div></div>
+        </div>
+
+        <div class="side-section">
+          <h2>👑 1位維持時間ランキング（合計）</h2>
+          <div class="list" id="leaderRanking"><div>まだ記録がありません</div></div>
+        </div>
+
+        <div class="side-section">
+          <h2>📜 1位交代履歴（今季）</h2>
+          <div class="history-flow" id="leaderHistory">まだ記録がありません</div>
+        </div>
+
+        <div class="side-section">
+          <h2>📢 イベントログ</h2>
+          <div class="list" id="eventLog"></div>
+        </div>
+      </div>
     </div>
 
-    <div class="side-box">
-      <div class="side-section">
-        <h2>🏆 優勝回数ランキング</h2>
-        <div class="list" id="winRanking"><div>まだ優勝記録がありません</div></div>
-      </div>
-
-      <div class="side-section">
-        <h2>🔥 優勝時ポイント歴代TOP</h2>
-        <div class="list" id="highScoreRanking"><div>まだ優勝記録がありません</div></div>
-      </div>
-
-      <div class="side-section">
-        <h2>👑 1位維持時間ランキング（合計）</h2>
-        <div class="list" id="leaderRanking"><div>まだ記録がありません</div></div>
-      </div>
-
-      <div class="side-section">
-        <h2>📜 1位交代履歴（今季）</h2>
-        <div class="history-flow" id="leaderHistory">まだ記録がありません</div>
-      </div>
-
-      <div class="side-section">
-        <h2>📢 イベントログ</h2>
-        <div class="list" id="eventLog"></div>
-      </div>
+    <div class="total-ranking-box">
+      <h2>📊 通算ポイントランキング（全シーズン合計）</h2>
+      <div class="total-grid" id="totalRankingGrid"></div>
     </div>
   </div>
 
@@ -324,33 +361,33 @@
   </div>
 
   <script>
+    // 2026年12月26日時点の実際の2026 F1ドライバーズランキング順（主要22名）
     const DRIVERS_DATA = [
-      { name: "マックス・フェルスタッペン", color: "#3671C6" },
-      { name: "アイザック・ハジャー", color: "#3671C6" },
-      { name: "ランド・ノリス", color: "#FF8000" },
-      { name: "オスカー・ピアストリ", color: "#FF8000" },
-      { name: "シャルル・ルクレール", color: "#E80020" },
-      { name: "ルイス・ハミルトン", color: "#E80020" },
-      { name: "ジョージ・ラッセル", color: "#27F4D2" },
-      { name: "キミ・アントネッリ", color: "#27F4D2" },
-      { name: "フェルナンド・アロンソ", color: "#229971" },
-      { name: "ランス・ストロール", color: "#229971" },
-      { name: "ピエール・ガスリー", color: "#0093CC" },
-      { name: "フランコ・コラピント", color: "#0093CC" },
-      { name: "アレクサンダー・アルボン", color: "#64C4FF" },
-      { name: "カルロス・サインツ", color: "#64C4FF" },
-      { name: "リアム・ローソン", color: "#6692FF" },
-      { name: "アービッド・リンドブラッド", color: "#6692FF" },
-      { name: "エステバン・オコン", color: "#B6BABD" },
-      { name: "オリバー・ベアマン", color: "#B6BABD" },
-      { name: "ニコ・ヒュルケンベルグ", color: "#52E252" },
-      { name: "ガブリエル・ボルトレト", color: "#52E252" },
-      { name: "セルジオ・ペレス", color: "#F5C518" },
-      { name: "バルテリ・ボッタス", color: "#F5C518" }
+      { name: "キミ・アントネッリ", color: "#27F4D2", realRank: 1, realPts: 442 },
+      { name: "マックス・フェルスタッペン", color: "#3671C6", realRank: 2, realPts: 341 },
+      { name: "ジョージ・ラッセル", color: "#27F4D2", realRank: 3, realPts: 294 },
+      { name: "ランド・ノリス", color: "#FF8000", realRank: 4, realPts: 284 },
+      { name: "ルイス・ハミルトン", color: "#E80020", realRank: 5, realPts: 283 },
+      { name: "シャルル・ルクレール", color: "#E80020", realRank: 6, realPts: 262 },
+      { name: "オスカー・ピアストリ", color: "#FF8000", realRank: 7, realPts: 200 },
+      { name: "アイザック・ハジャー", color: "#3671C6", realRank: 8, realPts: 130 },
+      { name: "リアム・ローソン", color: "#6692FF", realRank: 9, realPts: 91 },
+      { name: "ピエール・ガスリー", color: "#0093CC", realRank: 10, realPts: 54 },
+      { name: "アービッド・リンドブラッド", color: "#6692FF", realRank: 11, realPts: 38 },
+      { name: "フランコ・コラピント", color: "#0093CC", realRank: 12, realPts: 35 },
+      { name: "オリバー・ベアマン", color: "#B6BABD", realRank: 13, realPts: 24 },
+      { name: "ガブリエル・ボルトレト", color: "#52E252", realRank: 14, realPts: 15 },
+      { name: "ニコ・ヒュルケンベルグ", color: "#52E252", realRank: 15, realPts: 14 },
+      { name: "カルロス・サインツ", color: "#64C4FF", realRank: 16, realPts: 11 },
+      { name: "エステバン・オコン", color: "#B6BABD", realRank: 17, realPts: 7 },
+      { name: "フェルナンド・アロンソ", color: "#229971", realRank: 18, realPts: 7 },
+      { name: "アレクサンダー・アルボン", color: "#64C4FF", realRank: 19, realPts: 5 },
+      { name: "ランス・ストロール", color: "#229971", realRank: 20, realPts: 0 },
+      { name: "バルテリ・ボッタス", color: "#F5C518", realRank: 21, realPts: 0 },
+      { name: "セルジオ・ペレス", color: "#F5C518", realRank: 22, realPts: 0 }
     ];
 
     const SEASON_DURATION = 300; // 5分
-    const BREAK_DURATION = 5;    // 5秒休憩
     const PIT_INTERVAL = 60;     // 1分ごと
     const PIT_DURATION = 10;     // 10秒停止
 
@@ -361,12 +398,10 @@
 
     let season = 1;
     let seasonTime = 0;
-    let inBreak = false;
-    let breakRemaining = 0;
-    let waitingNextSeasonStart = false; // 休憩終了後、スタート待ち
+    let waitingNextSeasonStart = false;
 
-    let nextBoostBonusTime = 3; // 3秒ごと（ブースト3人＋ボーナス3人）
-    let nextStallPenaltyTime = 5; // 5秒ごと（失速3人＋マイナス3人）
+    let nextBoostBonusTime = 3;
+    let nextStallPenaltyTime = 5;
     let nextPitTime = PIT_INTERVAL;
     let allOver30k = false;
 
@@ -374,7 +409,7 @@
     let currentLeaderStartTime = 0;
     let leaderStreaks = [];
     let winRecords = [];
-    let seasonArchive = []; // { season, podium, shifts }
+    let seasonArchive = [];
 
     const chartEl = document.getElementById("chart");
     const tickerEl = document.getElementById("ticker");
@@ -387,6 +422,7 @@
     const leaderHistoryEl = document.getElementById("leaderHistory");
     const eventLogEl = document.getElementById("eventLog");
     const seasonRecordsGrid = document.getElementById("seasonRecordsGrid");
+    const totalRankingGrid = document.getElementById("totalRankingGrid");
     const startBtn = document.getElementById("startBtn");
 
     function initAll() {
@@ -394,6 +430,10 @@
         id: idx,
         name: d.name,
         color: d.color,
+        realRank: d.realRank,
+        realPts: d.realPts,
+        // 実際の2026年順位が高いほど強く有利になる係数（1位: 約1.70倍、22位: 1.00倍）
+        strengthFactor: 1.0 + Math.pow((22 - d.realRank) / 21, 1.35) * 0.70,
         seasonPoints: 0,
         totalPoints: 0,
         rank: idx + 1,
@@ -412,7 +452,7 @@
         row.className = "row";
         row.innerHTML = `
           <div class="rank">1</div>
-          <div class="name">${d.name}</div>
+          <div class="name"><span class="real-pos">[実${d.realRank}]</span>${d.name}</div>
           <div class="bar-wrap">
             <div class="bar" style="background:${d.color};"></div>
             <div class="badge" style="display:none;"></div>
@@ -420,7 +460,7 @@
           <div class="pts-info">
             <span class="pts-season">0</span>
             <span class="gap leader">LEADER</span>
-            <span class="pts-total">通算: 0</span>
+            <span class="pts-total">通算:0</span>
           </div>
         `;
         d.el = row;
@@ -429,8 +469,6 @@
 
       season = 1;
       seasonTime = 0;
-      inBreak = false;
-      breakRemaining = 0;
       waitingNextSeasonStart = false;
       nextBoostBonusTime = 3;
       nextStallPenaltyTime = 5;
@@ -478,7 +516,6 @@
       return drivers.filter((d) => !isInPit(d));
     }
 
-    // 重複なしでN人選ぶ（重み付き）
     function pickUniqueWeighted(pool, count, weightFn) {
       const candidates = [...pool];
       const chosen = [];
@@ -508,11 +545,10 @@
       return 16;
     }
 
-    function prepareNextSeason() {
+    function beginNextSeasonFromButton() {
       season += 1;
       seasonTime = 0;
-      inBreak = false;
-      waitingNextSeasonStart = true;
+      waitingNextSeasonStart = false;
       nextBoostBonusTime = 3;
       nextStallPenaltyTime = 5;
       nextPitTime = PIT_INTERVAL;
@@ -530,12 +566,12 @@
       });
 
       leaderHistoryEl.innerHTML = "まだ記録がありません";
-      startBtn.textContent = `▶ Season ${season} スタート`;
-      addLog(`⏸ 休憩終了！「Season ${season} スタート」を押すと次シーズンが始まります。`, "#58a6ff");
-      updateUI();
+      startBtn.textContent = "▶ スタート";
+      addLog(`🚦 Season ${season} スタート！今季ポイントがリセットされました！`, "#58a6ff");
     }
 
     function finishSeason() {
+      pauseLoop();
       const sorted = [...drivers].sort((a, b) => b.seasonPoints - a.seasonPoints);
       const winner = sorted[0];
       winner.wins += 1;
@@ -562,20 +598,16 @@
       });
       renderRecordsPage();
 
-      // 順位を保ったまま一列に整列
-      const topPts = Math.max(winner.seasonPoints, 100);
-      sorted.forEach((d, idx) => {
-        d.rank = idx + 1;
-        d.seasonPoints = topPts - idx;
+      // 整列せず、最終記録のまま停止して次シーズンスタート待ちにする
+      drivers.forEach((d) => {
         d.boostUntil = 0;
         d.stallUntil = 0;
         d.pitUntil = 0;
       });
-
-      inBreak = true;
-      breakRemaining = BREAK_DURATION;
+      waitingNextSeasonStart = true;
+      startBtn.textContent = `▶ Season ${season + 1} スタート`;
       addLog(
-        `🏁 Season ${season} 終了！優勝：${winner.name}（${topPts.toLocaleString()}pt）！5秒間休憩中...`,
+        `🏁 Season ${season} 終了！優勝：${winner.name}（${winner.seasonPoints.toLocaleString()}pt）！「Season ${season + 1} スタート」を押すまでこのまま表示します。`,
         "#e3b341"
       );
       updateUI(sorted);
@@ -583,30 +615,12 @@
 
     function step() {
       const dt = 0.05;
-
-      if (waitingNextSeasonStart) {
-        pauseLoop();
-        return;
-      }
-
-      if (inBreak) {
-        breakRemaining -= dt;
-        if (breakRemaining <= 0) {
-          pauseLoop();
-          prepareNextSeason();
-          return;
-        }
-        updateUI();
-        return;
-      }
-
       seasonTime += dt;
 
-      // 通常増加：上位ほどほんの少しだけ有利（差をつけすぎない）
+      // 通常ポイント増加：2026年実際のランキング上位ほど明確に有利（1位約1.70倍〜22位1.00倍）
       drivers.forEach((d) => {
         if (isInPit(d)) return;
-        const rankFactor = 1 + (22 - d.rank) * 0.008; // 1位で約1.17倍、22位は1.00倍
-        const baseGain = (Math.floor(Math.random() * 120) + 40) * rankFactor;
+        const baseGain = (Math.floor(Math.random() * 110) + 40) * d.strengthFactor;
         let mult = 1;
         if (seasonTime < d.boostUntil) mult *= d.boostMult;
         if (seasonTime < d.stallUntil) mult *= 0.1;
@@ -615,7 +629,7 @@
         d.totalPoints += gain;
       });
 
-      // 1分ごと：4人ピットストップ（10秒停止＆イベント無効、完全均等確率）
+      // 1分ごと：4人ピットストップ（10秒停止＆イベント無効・全員均等確率）
       if (seasonTime >= nextPitTime && seasonTime < SEASON_DURATION) {
         nextPitTime += PIT_INTERVAL;
         const pitDrivers = pickUniqueWeighted(drivers, 4, () => 1);
@@ -718,11 +732,8 @@
 
       seasonDisplay.innerHTML = `<strong>Season ${season}</strong>`;
       if (waitingNextSeasonStart) {
-        timeDisplay.textContent = "残り: 5:00";
-        modeDisplay.textContent = `状態: Season ${season} スタート待ち`;
-      } else if (inBreak) {
-        timeDisplay.textContent = `休憩残り: ${Math.max(0, breakRemaining).toFixed(1)}秒`;
-        modeDisplay.textContent = "状態: 休憩・整列中";
+        timeDisplay.textContent = "残り: 0:00（終了）";
+        modeDisplay.textContent = `状態: 最終記録表示中（次シーズン待ち）`;
       } else {
         timeDisplay.textContent = `残り: ${formatTime(SEASON_DURATION - seasonTime)}`;
         modeDisplay.textContent = running ? "状態: レース中" : "状態: 停止中";
@@ -741,7 +752,7 @@
         if (seasonTime < d.boostUntil) tags.push(`${d.boostMult}x`);
         if (seasonTime < d.stallUntil) tags.push("失速0.1x");
 
-        if (tags.length > 0) {
+        if (tags.length > 0 && !waitingNextSeasonStart) {
           badge.style.display = "inline-block";
           badge.className = "badge " + (isInPit(d) ? "badge-pit" : (seasonTime < d.stallUntil && seasonTime >= d.boostUntil ? "badge-stall" : "badge-boost"));
           badge.textContent = tags.join("・");
@@ -762,6 +773,17 @@
         }
       });
 
+      // 通算ポイントランキング（下）
+      const totalSorted = [...drivers].sort((a, b) => b.totalPoints - a.totalPoints);
+      totalRankingGrid.innerHTML = totalSorted
+        .map((d, i) => `
+          <div class="total-item" style="border-left-color:${d.color};">
+            <span><strong>${i + 1}.</strong> ${d.name} <span class="real-pos">[実${d.realRank}]</span></span>
+            <span style="color:#58a6ff;font-weight:bold;">${d.totalPoints.toLocaleString()}pt</span>
+          </div>
+        `)
+        .join("");
+
       const winSorted = [...drivers].filter((d) => d.wins > 0).sort((a, b) => b.wins - a.wins);
       winRankingEl.innerHTML = winSorted.length
         ? winSorted.map((d, i) => `<div class="rank-item"><span>${i + 1}. ${d.name}</span><span>${d.wins}勝</span></div>`).join("")
@@ -778,7 +800,7 @@
         : "<div>まだ記録がありません</div>";
 
       const currentStreak =
-        !inBreak && !waitingNextSeasonStart && currentLeaderId !== null
+        !waitingNextSeasonStart && currentLeaderId !== null
           ? [{ name: drivers.find((d) => d.id === currentLeaderId).name, sec: Math.round(seasonTime - currentLeaderStartTime), active: true }]
           : [];
       const allStreaks = [...leaderStreaks, ...currentStreak];
@@ -818,9 +840,7 @@
     function startLoop() {
       if (running) return;
       if (waitingNextSeasonStart) {
-        waitingNextSeasonStart = false;
-        startBtn.textContent = "▶ スタート";
-        addLog(`🚦 Season ${season} スタート！`, "#58a6ff");
+        beginNextSeasonFromButton();
       }
       running = true;
       const intervalMs = Math.max(5, Math.round(50 / speed));
@@ -861,7 +881,7 @@
         document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         const tab = btn.dataset.tab;
-        document.getElementById("racePage").style.display = tab === "race" ? "grid" : "none";
+        document.getElementById("raceView").style.display = tab === "race" ? "block" : "none";
         document.getElementById("recordsPage").classList.toggle("active", tab === "records");
       });
     });
