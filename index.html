@@ -128,12 +128,6 @@
       border-radius: 4px;
       border-left: 3px solid #30363d;
     }
-    .sub-metric {
-      color: #8b949e;
-      font-size: 11px;
-      margin-left: 6px;
-      font-variant-numeric: tabular-nums;
-    }
     .chart {
       position: relative;
       height: 928px;
@@ -189,7 +183,7 @@
       height: 100%;
       width: 0%;
       border-radius: 4px;
-      transition: width 0.06s linear;
+      transition: width 0.08s linear;
       position: relative;
       overflow: hidden;
     }
@@ -409,12 +403,12 @@
 
     <div class="bottom-rankings">
       <div class="bottom-ranking-box">
-        <h2>🏅 最高順位ランキング（シーズン終了時 / 同率は最高pt順）</h2>
+        <h2>🏅 最高順位ランキング（シーズン終了時）</h2>
         <div class="ranking-list-full" id="bestRankRankingList"></div>
       </div>
 
       <div class="bottom-ranking-box">
-        <h2>🚀 最高ポイントランキング（シーズン終了時 / 全員）</h2>
+        <h2>🚀 最高ポイントランキング（シーズン終了時）</h2>
         <div class="ranking-list-full" id="bestPointsRankingList"></div>
       </div>
 
@@ -424,7 +418,7 @@
       </div>
 
       <div class="bottom-ranking-box">
-        <h2>📉 平均順位ランキング（全員）</h2>
+        <h2>📉 平均順位ランキング（シーズン終了時 / 全員）</h2>
         <div class="ranking-list-full" id="avgRankRankingList"></div>
       </div>
 
@@ -456,7 +450,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "f1_2026_chart_race_save_v3";
+    const STORAGE_KEY = "f1_2026_chart_race_save_v4";
 
     const DRIVERS_DATA = [
       { name: "ミハエル・シューマッハ", color: "#DC0000", isLegend: true, strengthFactor: 1.70 },
@@ -505,6 +499,7 @@
     let fallbackTimerId = null;
     let saveCounter = 0;
     let renderCounter = 0;
+    let rankingRenderCounter = 0;
     let uiDirty = false;
     let rafId = null;
 
@@ -592,6 +587,12 @@
           </div>
         `;
         d.el = row;
+        d.rankEl = row.querySelector(".rank");
+        d.barEl = row.querySelector(".bar");
+        d.badgeEl = row.querySelector(".badge-container");
+        d.ptsSeasonEl = row.querySelector(".pts-season");
+        d.ptsTotalEl = row.querySelector(".pts-total");
+        d.gapEl = row.querySelector(".gap");
         chartEl.appendChild(row);
       });
     }
@@ -612,10 +613,10 @@
         podiums: 0,
         wins: 0,
         rank: idx + 1,
-        bestRank: 999,
-        bestPoints: 0,
-        rankSum: 0,
-        rankSamples: 0,
+        bestRank: 999,           // シーズン終了時の最高順位
+        bestPoints: 0,           // シーズン終了時の最高ポイント
+        finalRankSum: 0,         // シーズン終了時の順位合計
+        finalRankSamples: 0,     // 完了シーズン数（順位平均用）
         seasonPointsSum: 0,
         seasonPointsSamples: 0,
         boostMult: 1,
@@ -643,7 +644,7 @@
           winRecords,
           seasonArchive,
           speed,
-          drivers: drivers.map(({ el, ...rest }) => rest)
+          drivers: drivers.map(({ el, rankEl, barEl, badgeEl, ptsSeasonEl, ptsTotalEl, gapEl, ...rest }) => rest)
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
         saveBadge.textContent = "自動保存済み";
@@ -693,8 +694,8 @@
             wins: Number.isFinite(saved.wins) ? saved.wins : 0,
             bestRank: Number.isFinite(saved.bestRank) ? saved.bestRank : 999,
             bestPoints: Number.isFinite(saved.bestPoints) ? saved.bestPoints : 0,
-            rankSum: Number.isFinite(saved.rankSum) ? saved.rankSum : 0,
-            rankSamples: Number.isFinite(saved.rankSamples) ? saved.rankSamples : 0,
+            finalRankSum: Number.isFinite(saved.finalRankSum) ? saved.finalRankSum : 0,
+            finalRankSamples: Number.isFinite(saved.finalRankSamples) ? saved.finalRankSamples : 0,
             seasonPointsSum: Number.isFinite(saved.seasonPointsSum) ? saved.seasonPointsSum : 0,
             seasonPointsSamples: Number.isFinite(saved.seasonPointsSamples) ? saved.seasonPointsSamples : 0,
             leaderTime: Number.isFinite(saved.leaderTime) ? saved.leaderTime : 0,
@@ -748,7 +749,8 @@
       }
 
       renderRecordsPage();
-      updateUI(undefined, true);
+      updateBars(undefined, true);
+      updateRankings();
     }
 
     function queueLog(msg, color = "#f0f6fc", timeSec = seasonTime) {
@@ -771,7 +773,7 @@
         frag.appendChild(div);
       }
       eventLogEl.prepend(frag);
-      while (eventLogEl.children.length > 80) {
+      while (eventLogEl.children.length > 60) {
         eventLogEl.removeChild(eventLogEl.lastChild);
       }
       pendingLogs = [];
@@ -853,6 +855,7 @@
       const sorted = [...drivers].sort((a, b) => b.seasonPoints - a.seasonPoints);
       const totalCount = sorted.length;
 
+      // ★ シーズン終了時の確定順位・ポイントだけで最高順位・最高ポイント・平均順位を更新！
       sorted.forEach((d, idx) => {
         const finalRank = idx + 1;
         d.rank = finalRank;
@@ -860,6 +863,9 @@
         if (idx < 3) d.podiums += 1;
         d.seasonPointsSum += d.seasonPoints;
         d.seasonPointsSamples += 1;
+
+        d.finalRankSum += finalRank;
+        d.finalRankSamples += 1;
 
         if (finalRank < d.bestRank) {
           d.bestRank = finalRank;
@@ -908,7 +914,8 @@
       );
       flushLogs();
       saveState();
-      updateUI(sorted, true);
+      updateBars(sorted, true);
+      updateRankings();
     }
 
     function simulateOneTick() {
@@ -994,10 +1001,7 @@
 
       const sorted = [...drivers].sort((a, b) => b.seasonPoints - a.seasonPoints);
       sorted.forEach((d, idx) => {
-        const currentRank = idx + 1;
-        d.rank = currentRank;
-        d.rankSum += currentRank;
-        d.rankSamples += 1;
+        d.rank = idx + 1;
       });
 
       const leader = sorted[0];
@@ -1020,20 +1024,27 @@
       return true;
     }
 
-    function getRenderInterval() {
-      if (speed >= 25) return 4;
+    function getBarRenderInterval() {
+      if (speed >= 25) return 3;
       if (speed >= 10) return 2;
       return 1;
     }
 
-    function scheduleRender(snap = false) {
+    function getRankingRenderInterval() {
+      if (speed >= 25) return 15; // 約0.75秒ごとに下部・サイドランキング更新で超軽量化
+      if (speed >= 10) return 8;
+      return 5;
+    }
+
+    function scheduleRender(snap = false, includeRankings = false) {
       uiDirty = true;
       if (rafId !== null) return;
       rafId = requestAnimationFrame(() => {
         rafId = null;
         if (!uiDirty) return;
         uiDirty = false;
-        updateUI(undefined, snap);
+        updateBars(undefined, snap);
+        if (includeRankings) updateRankings();
       });
     }
 
@@ -1043,15 +1054,22 @@
         if (!simulateOneTick()) break;
       }
       flushLogs();
+
       saveCounter += 1;
-      if (saveCounter >= 40) {
+      if (saveCounter >= 60) {
         saveCounter = 0;
         saveState();
       }
+
+      if (waitingNextSeasonStart || document.hidden) return;
+
       renderCounter += 1;
-      const interval = getRenderInterval();
-      if (!waitingNextSeasonStart && !document.hidden && renderCounter % interval === 0) {
-        scheduleRender(false);
+      rankingRenderCounter += 1;
+      const shouldRenderBar = renderCounter % getBarRenderInterval() === 0;
+      const shouldRenderRanking = rankingRenderCounter % getRankingRenderInterval() === 0;
+
+      if (shouldRenderBar || shouldRenderRanking) {
+        scheduleRender(false, shouldRenderRanking);
       }
     }
 
@@ -1066,11 +1084,12 @@
       return d.seasonPoints;
     }
 
-    function getAvgRank(d) {
-      return d.rankSamples > 0 ? d.rankSum / d.rankSamples : d.rank;
+    function getAvgFinalRank(d) {
+      return d.finalRankSamples > 0 ? d.finalRankSum / d.finalRankSamples : 999;
     }
 
-    function updateUI(sorted, snap = false) {
+    // 軽量：バーの位置・幅・ポイント数値だけを更新
+    function updateBars(sorted, snap = false) {
       if (!sorted) sorted = [...drivers].sort((a, b) => b.seasonPoints - a.seasonPoints);
       const leaderPts = sorted[0].seasonPoints;
       const maxBarPts = Math.max(leaderPts, 1000);
@@ -1088,32 +1107,30 @@
         const row = d.el;
         if (snap) row.classList.add("no-anim");
         row.style.transform = `translateY(${idx * 32}px)`;
-        row.querySelector(".rank").textContent = idx + 1;
+        d.rankEl.textContent = idx + 1;
 
         const pct = Math.min(100, (d.seasonPoints / maxBarPts) * 100);
-        row.querySelector(".bar").style.width = `${pct}%`;
+        d.barEl.style.width = `${pct}%`;
 
-        const badgeContainer = row.querySelector(".badge-container");
         if (!waitingNextSeasonStart) {
           const badges = [];
           if (isInPit(d)) badges.push(`<span class="badge badge-pit">PIT ${Math.ceil(d.pitUntil - seasonTime)}s</span>`);
           if (seasonTime < d.boostUntil) badges.push(`<span class="badge badge-boost">${d.boostMult}x</span>`);
           if (seasonTime < d.stallUntil) badges.push(`<span class="badge badge-stall">失速0.1x</span>`);
-          badgeContainer.innerHTML = badges.join("");
+          d.badgeEl.innerHTML = badges.join("");
         } else {
-          badgeContainer.innerHTML = "";
+          d.badgeEl.innerHTML = "";
         }
 
-        row.querySelector(".pts-season").textContent = d.seasonPoints.toLocaleString();
-        row.querySelector(".pts-total").textContent = `通算:${d.totalPoints.toLocaleString()}`;
+        d.ptsSeasonEl.textContent = d.seasonPoints.toLocaleString();
+        d.ptsTotalEl.textContent = `通算:${d.totalPoints.toLocaleString()}`;
 
-        const gapEl = row.querySelector(".gap");
         if (idx === 0) {
-          gapEl.textContent = "LEADER";
-          gapEl.className = "gap leader";
+          d.gapEl.textContent = "LEADER";
+          d.gapEl.className = "gap leader";
         } else {
-          gapEl.textContent = (d.seasonPoints - leaderPts).toLocaleString();
-          gapEl.className = "gap";
+          d.gapEl.textContent = (d.seasonPoints - leaderPts).toLocaleString();
+          d.gapEl.className = "gap";
         }
 
         if (snap) {
@@ -1121,24 +1138,23 @@
           row.classList.remove("no-anim");
         }
       });
+    }
 
-      const bestRankSorted = [...drivers].sort((a, b) => {
-        if (a.bestRank !== b.bestRank) return a.bestRank - b.bestRank;
-        return b.bestPoints - a.bestPoints;
-      });
+    // 重めのHTML再生成はこっちにまとめて頻度を落とす
+    function updateRankings() {
+      // 🏅 最高順位ランキング（シーズン終了時 / 最高ポイントとは完全に分離）
+      const bestRankSorted = [...drivers].sort((a, b) => a.bestRank - b.bestRank || a.id - b.id);
       bestRankRankingList.innerHTML = bestRankSorted
         .map((d, i) => `
           <div class="full-rank-item" style="border-left-color:${d.color};">
             <span class="${d.isLegend ? "legend-name" : ""}"><strong>${i + 1}.</strong> ${d.isLegend ? "★" : ""}${d.name}</span>
-            <span>
-              <strong style="color:#ffd700;">${d.bestRank === 999 ? "-" : d.bestRank + "位"}</strong>
-              <span class="sub-metric">最高:${d.bestPoints.toLocaleString()}pt</span>
-            </span>
+            <strong style="color:#ffd700;">${d.bestRank === 999 ? "-" : d.bestRank + "位"}</strong>
           </div>
         `)
         .join("");
 
-      const bestPtsSorted = [...drivers].sort((a, b) => b.bestPoints - a.bestPoints || a.bestRank - b.bestRank);
+      // 🚀 最高ポイントランキング（シーズン終了時 / 独立）
+      const bestPtsSorted = [...drivers].sort((a, b) => b.bestPoints - a.bestPoints || a.id - b.id);
       bestPointsRankingList.innerHTML = bestPtsSorted
         .map((d, i) => `
           <div class="full-rank-item" style="border-left-color:${d.color};">
@@ -1148,6 +1164,7 @@
         `)
         .join("");
 
+      // 📈 平均ポイントランキング
       const avgPtsSorted = [...drivers].sort((a, b) => getAvgSeasonPoints(b) - getAvgSeasonPoints(a));
       avgPointsRankingList.innerHTML = avgPtsSorted
         .map((d, i) => `
@@ -1158,14 +1175,18 @@
         `)
         .join("");
 
-      const avgRankSorted = [...drivers].sort((a, b) => getAvgRank(a) - getAvgRank(b));
+      // 📉 平均順位ランキング（シーズン終了時の確定順位の平均）
+      const avgRankSorted = [...drivers].sort((a, b) => getAvgFinalRank(a) - getAvgFinalRank(b) || a.id - b.id);
       avgRankRankingList.innerHTML = avgRankSorted
-        .map((d, i) => `
-          <div class="full-rank-item" style="border-left-color:${d.color};">
-            <span class="${d.isLegend ? "legend-name" : ""}"><strong>${i + 1}.</strong> ${d.isLegend ? "★" : ""}${d.name}</span>
-            <span style="color:#d2a8ff;font-weight:bold;">${getAvgRank(d).toFixed(2)}位</span>
-          </div>
-        `)
+        .map((d, i) => {
+          const avg = getAvgFinalRank(d);
+          return `
+            <div class="full-rank-item" style="border-left-color:${d.color};">
+              <span class="${d.isLegend ? "legend-name" : ""}"><strong>${i + 1}.</strong> ${d.isLegend ? "★" : ""}${d.name}</span>
+              <span style="color:#d2a8ff;font-weight:bold;">${avg === 999 ? "-" : avg.toFixed(2) + "位"}</span>
+            </div>
+          `;
+        })
         .join("");
 
       const timeSorted = [...drivers].sort((a, b) => b.leaderTime - a.leaderTime);
@@ -1268,7 +1289,8 @@
       } else {
         fallbackTimerId = setInterval(frameLoop, FRAME_MS);
       }
-      updateUI(undefined, true);
+      updateBars(undefined, true);
+      updateRankings();
     }
 
     function pauseLoop() {
@@ -1282,13 +1304,15 @@
       }
       flushLogs();
       saveState();
-      updateUI(undefined, true);
+      updateBars(undefined, true);
+      updateRankings();
     }
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
         flushLogs();
-        updateUI(undefined, true);
+        updateBars(undefined, true);
+        updateRankings();
       }
     });
 
@@ -1305,7 +1329,8 @@
         btn.classList.add("active");
         speed = Number(btn.dataset.speed);
         saveState();
-        updateUI(undefined, true);
+        updateBars(undefined, true);
+        updateRankings();
       });
     });
 
@@ -1318,7 +1343,8 @@
         document.getElementById("recordsPage").classList.toggle("active", tab === "records");
         if (tab === "race") {
           flushLogs();
-          updateUI(undefined, true);
+          updateBars(undefined, true);
+          updateRankings();
         }
       });
     });
