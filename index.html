@@ -68,7 +68,7 @@
       padding: 8px 12px;
       border-radius: 4px;
       margin-bottom: 12px;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: bold;
       min-height: 36px;
       display: flex;
@@ -120,7 +120,7 @@
     }
     .chart {
       position: relative;
-      height: 928px; /* 29 * 32px */
+      height: 928px;
     }
     .row {
       position: absolute;
@@ -340,7 +340,7 @@
     </div>
   </div>
 
-  <div class="ticker" id="ticker">「スタート」ボタンを押してSeason 1を開始してください！</div>
+  <div class="ticker" id="ticker">「スタート」ボタンを押してSeason 1を開始してください！（全イベント5人ずつ発動）</div>
 
   <div id="raceView">
     <div class="layout">
@@ -416,14 +416,16 @@
 
   <script>
     const DRIVERS_DATA = [
-      { name: "ミハエル・シューマッハ", color: "#DC0000", isLegend: true, strengthFactor: 1.72 },
-      { name: "アイルトン・セナ", color: "#FF1801", isLegend: true, strengthFactor: 1.71 },
-      { name: "ファン・マヌエル・ファンジオ", color: "#A8B5B2", isLegend: true, strengthFactor: 1.69 },
-      { name: "アラン・プロスト", color: "#E6002B", isLegend: true, strengthFactor: 1.66 },
-      { name: "セバスチャン・ベッテル", color: "#1E41FF", isLegend: true, strengthFactor: 1.65 },
-      { name: "ニキ・ラウダ", color: "#B80000", isLegend: true, strengthFactor: 1.63 },
-      { name: "キミ・ライコネン", color: "#D40000", isLegend: true, strengthFactor: 1.56 },
+      // レジェンド勢：現役トップ勢（キミ1.70、マックス約1.66）がちゃんと活躍できるよう弱体化調整
+      { name: "ミハエル・シューマッハ", color: "#DC0000", isLegend: true, strengthFactor: 1.52 },
+      { name: "アイルトン・セナ", color: "#F5D000", isLegend: true, strengthFactor: 1.50 },
+      { name: "ファン・マヌエル・ファンジオ", color: "#A8B5B2", isLegend: true, strengthFactor: 1.47 },
+      { name: "アラン・プロスト", color: "#E6002B", isLegend: true, strengthFactor: 1.44 },
+      { name: "セバスチャン・ベッテル", color: "#1E41FF", isLegend: true, strengthFactor: 1.42 },
+      { name: "ニキ・ラウダ", color: "#B80000", isLegend: true, strengthFactor: 1.40 },
+      { name: "キミ・ライコネン", color: "#D40000", isLegend: true, strengthFactor: 1.35 },
 
+      // 現役2026ドライバー22名
       { name: "キミ・アントネッリ", color: "#27F4D2", isLegend: false, realRank: 1 },
       { name: "マックス・フェルスタッペン", color: "#3671C6", isLegend: false, realRank: 2 },
       { name: "ジョージ・ラッセル", color: "#27F4D2", isLegend: false, realRank: 3 },
@@ -451,6 +453,7 @@
     const SEASON_DURATION = 300;
     const PIT_INTERVAL = 60;
     const PIT_DURATION = 10;
+    const EVENT_COUNT = 5; // すべてのイベントを5人ずつ発動
     const BASE_TICK_SEC = 0.05;
     const FRAME_MS = 50;
 
@@ -556,7 +559,7 @@
       eventLogEl.innerHTML = "";
       leaderHistoryEl.innerHTML = "まだ記録がありません";
       startBtn.textContent = "▶ スタート";
-      tickerEl.textContent = "「スタート」ボタンを押してSeason 1を開始してください！";
+      tickerEl.textContent = "「スタート」ボタンを押してSeason 1を開始してください！（全イベント5人ずつ発動）";
       renderRecordsPage();
       updateUI();
     }
@@ -722,22 +725,24 @@
         d.totalPoints += gain;
       });
 
+      // 1分ごと：5人ピットストップ（10秒停止＆イベント無効・全員均等確率）
       if (seasonTime >= nextPitTime && seasonTime < SEASON_DURATION) {
         nextPitTime += PIT_INTERVAL;
-        const pitDrivers = pickUniqueWeighted(drivers, 4, () => 1);
+        const pitDrivers = pickUniqueWeighted(drivers, EVENT_COUNT, () => 1);
         pitDrivers.forEach((d) => {
           d.pitUntil = seasonTime + PIT_DURATION;
           d.boostUntil = 0;
           d.stallUntil = 0;
         });
-        queueLog(`🛞 ピットストップ（10秒停止）：${pitDrivers.map((d) => d.name).join("・")}`, "#a371f7", seasonTime);
+        queueLog(`🛞 ピットストップ5人（10秒停止）：${pitDrivers.map((d) => d.name).join("・")}`, "#a371f7", seasonTime);
       }
 
+      // 3秒ごと：ブースト5人 ＋ ビッグボーナス5人
       if (seasonTime >= nextBoostBonusTime) {
         nextBoostBonusTime += 3;
         const pool = getActiveDrivers();
-        const boostTargets = pickUniqueWeighted(pool, 3, (d) => 10 + (d.rank - 1) * 1.4);
-        const bonusTargets = pickUniqueWeighted(pool, 3, (d) => 10 + (d.rank - 1) * 1.4);
+        const boostTargets = pickUniqueWeighted(pool, EVENT_COUNT, (d) => 10 + (d.rank - 1) * 1.4);
+        const bonusTargets = pickUniqueWeighted(pool, EVENT_COUNT, (d) => 10 + (d.rank - 1) * 1.4);
 
         const boostMsgs = [];
         boostTargets.forEach((d) => {
@@ -755,26 +760,27 @@
           bonusMsgs.push(`${d.name}(+${bonus.toLocaleString()})`);
         });
 
-        queueLog(`🚀 ブースト：${boostMsgs.join(" / ")} ｜ 💰 ボーナス：${bonusMsgs.join(" / ")}`, "#3fb950", seasonTime);
+        queueLog(`🚀 ブースト5人：${boostMsgs.join(" / ")} ｜ 💰 ボーナス5人：${bonusMsgs.join(" / ")}`, "#3fb950", seasonTime);
       }
 
       if (!allOver30k && drivers.every((d) => d.seasonPoints >= 30000)) {
         allOver30k = true;
-        queueLog("🔥 全員が今季30,000pt突破！5秒ごとのマイナスイベント解禁！", "#d29922", seasonTime);
+        queueLog("🔥 全員が今季30,000pt突破！5秒ごとのマイナスイベント（5人）解禁！", "#d29922", seasonTime);
       }
 
+      // 5秒ごと：失速5人 ＋ マイナス5人
       if (seasonTime >= nextStallPenaltyTime) {
         nextStallPenaltyTime += 5;
         const pool = getActiveDrivers();
-        const stallTargets = pickUniqueWeighted(pool, 3, (d) => 10 + (drivers.length - d.rank) * 1.6);
+        const stallTargets = pickUniqueWeighted(pool, EVENT_COUNT, (d) => 10 + (drivers.length - d.rank) * 1.6);
         stallTargets.forEach((d) => {
           d.stallUntil = seasonTime + 3;
         });
 
-        let msg = `🐢 失速(0.1x)：${stallTargets.map((d) => d.name).join(" / ")}`;
+        let msg = `🐢 失速5人(0.1x)：${stallTargets.map((d) => d.name).join(" / ")}`;
 
         if (allOver30k) {
-          const penaltyTargets = pickUniqueWeighted(pool, 3, (d) => 10 + (drivers.length - d.rank) * 1.6);
+          const penaltyTargets = pickUniqueWeighted(pool, EVENT_COUNT, (d) => 10 + (drivers.length - d.rank) * 1.6);
           const penMsgs = [];
           penaltyTargets.forEach((d) => {
             const penalty = Math.floor(Math.random() * 1001) + 3000;
@@ -783,7 +789,7 @@
             d.totalPoints = Math.max(0, d.totalPoints - actual);
             penMsgs.push(`${d.name}(-${actual.toLocaleString()})`);
           });
-          msg += ` ｜ 💥 マイナス：${penMsgs.join(" / ")}`;
+          msg += ` ｜ 💥 マイナス5人：${penMsgs.join(" / ")}`;
         }
 
         queueLog(msg, "#f85149", seasonTime);
@@ -816,10 +822,8 @@
 
     function frameLoop() {
       if (!running || waitingNextSeasonStart) return;
-      const ticksPerFrame = speed; // 1x=1, 2x=2, 5x=5, 10x=10, 25x=25
-      for (let i = 0; i < ticksPerFrame; i++) {
-        const keepGoing = simulateOneTick();
-        if (!keepGoing) break;
+      for (let i = 0; i < speed; i++) {
+        if (!simulateOneTick()) break;
       }
       flushLogs();
       if (!waitingNextSeasonStart) {
