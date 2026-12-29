@@ -403,7 +403,7 @@
 
     <div class="bottom-rankings">
       <div class="bottom-ranking-box">
-        <h2>🏅 最高順位ランキング（シーズン終了時）</h2>
+        <h2>🏅 最高順位ランキング（同率＝最高pt順）</h2>
         <div class="ranking-list-full" id="bestRankRankingList"></div>
       </div>
 
@@ -413,12 +413,12 @@
       </div>
 
       <div class="bottom-ranking-box">
-        <h2>📈 平均ポイントランキング（全員）</h2>
+        <h2>📈 平均ポイントランキング（シーズン終了時）</h2>
         <div class="ranking-list-full" id="avgPointsRankingList"></div>
       </div>
 
       <div class="bottom-ranking-box">
-        <h2>📉 平均順位ランキング（シーズン終了時 / 全員）</h2>
+        <h2>📉 平均順位ランキング（シーズン終了時）</h2>
         <div class="ranking-list-full" id="avgRankRankingList"></div>
       </div>
 
@@ -450,7 +450,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "f1_2026_chart_race_save_v4";
+    const STORAGE_KEY = "f1_2026_chart_race_save_v5";
 
     const DRIVERS_DATA = [
       { name: "ミハエル・シューマッハ", color: "#DC0000", isLegend: true, strengthFactor: 1.70 },
@@ -613,10 +613,10 @@
         podiums: 0,
         wins: 0,
         rank: idx + 1,
-        bestRank: 999,           // シーズン終了時の最高順位
-        bestPoints: 0,           // シーズン終了時の最高ポイント
-        finalRankSum: 0,         // シーズン終了時の順位合計
-        finalRankSamples: 0,     // 完了シーズン数（順位平均用）
+        bestRank: 999,
+        bestPoints: 0,
+        finalRankSum: 0,
+        finalRankSamples: 0,
         seasonPointsSum: 0,
         seasonPointsSamples: 0,
         boostMult: 1,
@@ -855,7 +855,6 @@
       const sorted = [...drivers].sort((a, b) => b.seasonPoints - a.seasonPoints);
       const totalCount = sorted.length;
 
-      // ★ シーズン終了時の確定順位・ポイントだけで最高順位・最高ポイント・平均順位を更新！
       sorted.forEach((d, idx) => {
         const finalRank = idx + 1;
         d.rank = finalRank;
@@ -1031,7 +1030,7 @@
     }
 
     function getRankingRenderInterval() {
-      if (speed >= 25) return 15; // 約0.75秒ごとに下部・サイドランキング更新で超軽量化
+      if (speed >= 25) return 15;
       if (speed >= 10) return 8;
       return 5;
     }
@@ -1073,22 +1072,17 @@
       }
     }
 
+    // シーズン終了時に保存したデータだけで平均を出す（進行中の0ptは混ぜない）
     function getAvgSeasonPoints(d) {
-      if (d.seasonPointsSamples > 0) {
-        const completedAvg = d.seasonPointsSum / d.seasonPointsSamples;
-        if (!waitingNextSeasonStart && seasonTime > 0) {
-          return (d.seasonPointsSum + d.seasonPoints) / (d.seasonPointsSamples + 1);
-        }
-        return completedAvg;
-      }
-      return d.seasonPoints;
+      return d.seasonPointsSamples > 0
+        ? d.seasonPointsSum / d.seasonPointsSamples
+        : -1;
     }
 
     function getAvgFinalRank(d) {
       return d.finalRankSamples > 0 ? d.finalRankSum / d.finalRankSamples : 999;
     }
 
-    // 軽量：バーの位置・幅・ポイント数値だけを更新
     function updateBars(sorted, snap = false) {
       if (!sorted) sorted = [...drivers].sort((a, b) => b.seasonPoints - a.seasonPoints);
       const leaderPts = sorted[0].seasonPoints;
@@ -1140,10 +1134,13 @@
       });
     }
 
-    // 重めのHTML再生成はこっちにまとめて頻度を落とす
     function updateRankings() {
-      // 🏅 最高順位ランキング（シーズン終了時 / 最高ポイントとは完全に分離）
-      const bestRankSorted = [...drivers].sort((a, b) => a.bestRank - b.bestRank || a.id - b.id);
+      // 🏅 最高順位ランキング（同率の時は最高ポイントが高い順）
+      const bestRankSorted = [...drivers].sort((a, b) => {
+        if (a.bestRank !== b.bestRank) return a.bestRank - b.bestRank;
+        if (b.bestPoints !== a.bestPoints) return b.bestPoints - a.bestPoints;
+        return a.id - b.id;
+      });
       bestRankRankingList.innerHTML = bestRankSorted
         .map((d, i) => `
           <div class="full-rank-item" style="border-left-color:${d.color};">
@@ -1164,15 +1161,18 @@
         `)
         .join("");
 
-      // 📈 平均ポイントランキング
-      const avgPtsSorted = [...drivers].sort((a, b) => getAvgSeasonPoints(b) - getAvgSeasonPoints(a));
+      // 📈 平均ポイントランキング（シーズン終了時のみ更新）
+      const avgPtsSorted = [...drivers].sort((a, b) => getAvgSeasonPoints(b) - getAvgSeasonPoints(a) || a.id - b.id);
       avgPointsRankingList.innerHTML = avgPtsSorted
-        .map((d, i) => `
-          <div class="full-rank-item" style="border-left-color:${d.color};">
-            <span class="${d.isLegend ? "legend-name" : ""}"><strong>${i + 1}.</strong> ${d.isLegend ? "★" : ""}${d.name}</span>
-            <span style="color:#79c0ff;font-weight:bold;">${Math.round(getAvgSeasonPoints(d)).toLocaleString()}pt</span>
-          </div>
-        `)
+        .map((d, i) => {
+          const avg = getAvgSeasonPoints(d);
+          return `
+            <div class="full-rank-item" style="border-left-color:${d.color};">
+              <span class="${d.isLegend ? "legend-name" : ""}"><strong>${i + 1}.</strong> ${d.isLegend ? "★" : ""}${d.name}</span>
+              <span style="color:#79c0ff;font-weight:bold;">${avg === -1 ? "-" : Math.round(avg).toLocaleString() + "pt"}</span>
+            </div>
+          `;
+        })
         .join("");
 
       // 📉 平均順位ランキング（シーズン終了時の確定順位の平均）
