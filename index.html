@@ -43,7 +43,7 @@
     #startBtn:hover { background: #2ea043; }
     #pauseBtn { background: #d29922; color: #111; }
     #resetBtn { background: #da3633; color: #fff; }
-    .speed-btn, .tab-btn {
+    .speed-btn, .tab-btn, #autoNextBtn {
       background: #21262d;
       color: #c9d1d9;
       border: 1px solid #30363d;
@@ -52,6 +52,11 @@
       background: #1f6feb;
       color: #fff;
       border-color: #1f6feb;
+    }
+    #autoNextBtn.auto-on {
+      background: #238636;
+      color: #fff;
+      border-color: #2ea043;
     }
     .status {
       margin-left: auto;
@@ -347,6 +352,8 @@
     <button class="speed-btn" data-speed="5">5x</button>
     <button class="speed-btn" data-speed="10">10x</button>
     <button class="speed-btn" data-speed="25">25x</button>
+    <button class="speed-btn" data-speed="50">50x</button>
+    <button id="autoNextBtn">次S: 手動</button>
     <div class="status">
       <span id="seasonDisplay"><strong>Season 1</strong></span>
       <span id="timeDisplay">残り: 5:00</span>
@@ -450,7 +457,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "f1_2026_chart_race_save_v5";
+    const STORAGE_KEY = "f1_2026_chart_race_save_v6";
 
     const DRIVERS_DATA = [
       { name: "ミハエル・シューマッハ", color: "#DC0000", isLegend: true, strengthFactor: 1.70 },
@@ -495,6 +502,8 @@
     let drivers = [];
     let running = false;
     let speed = 1;
+    let autoNextSeason = false;
+    let autoNextTimerId = null;
     let bgWorker = null;
     let fallbackTimerId = null;
     let saveCounter = 0;
@@ -539,6 +548,19 @@
     const podiumRankingList = document.getElementById("podiumRankingList");
     const totalRankingList = document.getElementById("totalRankingList");
     const startBtn = document.getElementById("startBtn");
+    const autoNextBtn = document.getElementById("autoNextBtn");
+
+    function updateAutoNextButton() {
+      autoNextBtn.textContent = autoNextSeason ? "次S: 自動" : "次S: 手動";
+      autoNextBtn.classList.toggle("auto-on", autoNextSeason);
+    }
+
+    function clearAutoNextTimer() {
+      if (autoNextTimerId !== null) {
+        clearTimeout(autoNextTimerId);
+        autoNextTimerId = null;
+      }
+    }
 
     function createBackgroundWorker() {
       try {
@@ -644,6 +666,7 @@
           winRecords,
           seasonArchive,
           speed,
+          autoNextSeason,
           drivers: drivers.map(({ el, rankEl, barEl, badgeEl, ptsSeasonEl, ptsTotalEl, gapEl, ...rest }) => rest)
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -674,6 +697,7 @@
         winRecords = Array.isArray(data.winRecords) ? data.winRecords : [];
         seasonArchive = Array.isArray(data.seasonArchive) ? data.seasonArchive : [];
         speed = data.speed || 1;
+        autoNextSeason = !!data.autoNextSeason;
 
         drivers = DRIVERS_DATA.map((base, idx) => {
           const saved = data.drivers[idx] || {};
@@ -709,6 +733,7 @@
     }
 
     function initAll(clearStorage = false) {
+      clearAutoNextTimer();
       if (clearStorage) {
         localStorage.removeItem(STORAGE_KEY);
       }
@@ -728,11 +753,13 @@
         leaderStreaks = [];
         winRecords = [];
         seasonArchive = [];
+        autoNextSeason = false;
       }
 
       createDriverRows();
       pendingLogs = [];
       eventLogEl.innerHTML = "";
+      updateAutoNextButton();
 
       document.querySelectorAll(".speed-btn").forEach((b) => {
         b.classList.toggle("active", Number(b.dataset.speed) === speed);
@@ -824,6 +851,7 @@
     }
 
     function beginNextSeasonFromButton() {
+      clearAutoNextTimer();
       season += 1;
       seasonTime = 0;
       waitingNextSeasonStart = false;
@@ -906,8 +934,10 @@
       });
       waitingNextSeasonStart = true;
       startBtn.textContent = `▶ Season ${season + 1} スタート`;
+
+      const autoNote = autoNextSeason ? "（2秒後に自動で次のシーズンへ進みます）" : "";
       queueLog(
-        `🏁 Season ${season} 終了！優勝：${winner.name}（${winner.seasonPoints.toLocaleString()}pt）！`,
+        `🏁 Season ${season} 終了！優勝：${winner.name}（${winner.seasonPoints.toLocaleString()}pt）！${autoNote}`,
         "#e3b341",
         seasonTime
       );
@@ -915,6 +945,16 @@
       saveState();
       updateBars(sorted, true);
       updateRankings();
+
+      if (autoNextSeason) {
+        clearAutoNextTimer();
+        autoNextTimerId = setTimeout(() => {
+          autoNextTimerId = null;
+          if (autoNextSeason && waitingNextSeasonStart) {
+            startLoop();
+          }
+        }, 2000);
+      }
     }
 
     function simulateOneTick() {
@@ -1024,12 +1064,14 @@
     }
 
     function getBarRenderInterval() {
+      if (speed >= 50) return 5;
       if (speed >= 25) return 3;
       if (speed >= 10) return 2;
       return 1;
     }
 
     function getRankingRenderInterval() {
+      if (speed >= 50) return 25;
       if (speed >= 25) return 15;
       if (speed >= 10) return 8;
       return 5;
@@ -1072,7 +1114,6 @@
       }
     }
 
-    // シーズン終了時に保存したデータだけで平均を出す（進行中の0ptは混ぜない）
     function getAvgSeasonPoints(d) {
       return d.seasonPointsSamples > 0
         ? d.seasonPointsSum / d.seasonPointsSamples
@@ -1091,7 +1132,9 @@
       seasonDisplay.innerHTML = `<strong>Season ${season}</strong>`;
       if (waitingNextSeasonStart) {
         timeDisplay.textContent = "残り: 0:00（終了）";
-        modeDisplay.textContent = `状態: 最終記録表示中（${speed}x待機）`;
+        modeDisplay.textContent = autoNextSeason
+          ? `状態: 次シーズン待機中（自動）`
+          : `状態: 最終記録表示中（${speed}x待機）`;
       } else {
         timeDisplay.textContent = `残り: ${formatTime(SEASON_DURATION - seasonTime)}`;
         modeDisplay.textContent = running ? `状態: レース中（${speed}x）` : "状態: 停止中";
@@ -1135,7 +1178,6 @@
     }
 
     function updateRankings() {
-      // 🏅 最高順位ランキング（同率の時は最高ポイントが高い順）
       const bestRankSorted = [...drivers].sort((a, b) => {
         if (a.bestRank !== b.bestRank) return a.bestRank - b.bestRank;
         if (b.bestPoints !== a.bestPoints) return b.bestPoints - a.bestPoints;
@@ -1150,7 +1192,6 @@
         `)
         .join("");
 
-      // 🚀 最高ポイントランキング（シーズン終了時 / 独立）
       const bestPtsSorted = [...drivers].sort((a, b) => b.bestPoints - a.bestPoints || a.id - b.id);
       bestPointsRankingList.innerHTML = bestPtsSorted
         .map((d, i) => `
@@ -1161,7 +1202,6 @@
         `)
         .join("");
 
-      // 📈 平均ポイントランキング（シーズン終了時のみ更新）
       const avgPtsSorted = [...drivers].sort((a, b) => getAvgSeasonPoints(b) - getAvgSeasonPoints(a) || a.id - b.id);
       avgPointsRankingList.innerHTML = avgPtsSorted
         .map((d, i) => {
@@ -1175,7 +1215,6 @@
         })
         .join("");
 
-      // 📉 平均順位ランキング（シーズン終了時の確定順位の平均）
       const avgRankSorted = [...drivers].sort((a, b) => getAvgFinalRank(a) - getAvgFinalRank(b) || a.id - b.id);
       avgRankRankingList.innerHTML = avgRankSorted
         .map((d, i) => {
@@ -1278,6 +1317,7 @@
     }
 
     function startLoop() {
+      clearAutoNextTimer();
       if (running) return;
       if (waitingNextSeasonStart) {
         beginNextSeasonFromButton();
@@ -1294,6 +1334,7 @@
     }
 
     function pauseLoop() {
+      clearAutoNextTimer();
       running = false;
       if (bgWorker) {
         bgWorker.postMessage({ cmd: "stop" });
@@ -1321,6 +1362,16 @@
     document.getElementById("resetBtn").addEventListener("click", () => {
       pauseLoop();
       initAll(true);
+    });
+
+    autoNextBtn.addEventListener("click", () => {
+      autoNextSeason = !autoNextSeason;
+      updateAutoNextButton();
+      if (!autoNextSeason) {
+        clearAutoNextTimer();
+      }
+      saveState();
+      updateBars(undefined, true);
     });
 
     document.querySelectorAll(".speed-btn").forEach((btn) => {
