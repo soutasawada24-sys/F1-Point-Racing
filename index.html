@@ -90,12 +90,12 @@
     }
     .bottom-rankings {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
       gap: 14px;
       margin-top: 14px;
     }
     .bottom-ranking-box h2 {
-      font-size: 14.5px;
+      font-size: 14px;
       color: #58a6ff;
       margin-bottom: 8px;
       padding-bottom: 4px;
@@ -113,10 +113,17 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
       padding: 4px 8px;
       background: #0d1117;
       border-radius: 4px;
       border-left: 3px solid #30363d;
+    }
+    .sub-metric {
+      color: #8b949e;
+      font-size: 11px;
+      margin-left: 6px;
+      font-variant-numeric: tabular-nums;
     }
     .chart {
       position: relative;
@@ -388,6 +395,26 @@
 
     <div class="bottom-rankings">
       <div class="bottom-ranking-box">
+        <h2>🏅 最高順位ランキング（同率は最高pt順）</h2>
+        <div class="ranking-list-full" id="bestRankRankingList"></div>
+      </div>
+
+      <div class="bottom-ranking-box">
+        <h2>🚀 最高ポイントランキング（全員）</h2>
+        <div class="ranking-list-full" id="bestPointsRankingList"></div>
+      </div>
+
+      <div class="bottom-ranking-box">
+        <h2>📈 平均ポイントランキング（全員）</h2>
+        <div class="ranking-list-full" id="avgPointsRankingList"></div>
+      </div>
+
+      <div class="bottom-ranking-box">
+        <h2>📉 平均順位ランキング（全員）</h2>
+        <div class="ranking-list-full" id="avgRankRankingList"></div>
+      </div>
+
+      <div class="bottom-ranking-box">
         <h2>🌟 シーズンポイントランキング（1位=29pt〜最下位=1pt）</h2>
         <div class="ranking-list-full" id="champRankingList"></div>
       </div>
@@ -416,17 +443,14 @@
 
   <script>
     const DRIVERS_DATA = [
-      // レジェンド勢：現役トップ勢（キミ1.70、マックス約1.66）がちゃんと活躍できるよう弱体化調整
-     // レジェンド勢：現役トップ勢（キミ1.70、マックス約1.66）と互角に戦える黄金バランス
-      { name: "ミハエル・シューマッハ", color: "#DC0000", isLegend: true, strengthFactor: 1.69 },
+      { name: "ミハエル・シューマッハ", color: "#DC0000", isLegend: true, strengthFactor: 1.70 },
       { name: "アイルトン・セナ", color: "#F5D000", isLegend: true, strengthFactor: 1.65 },
       { name: "ファン・マヌエル・ファンジオ", color: "#A8B5B2", isLegend: true, strengthFactor: 1.60 },
-      { name: "アラン・プロスト", color: "#E6002B", isLegend: true, strengthFactor: 1.60 },
-      { name: "セバスチャン・ベッテル", color: "#1E41FF", isLegend: true, strengthFactor: 1.55 },
+      { name: "アラン・プロスト", color: "#E6002B", isLegend: true, strengthFactor: 1.55 },
+      { name: "セバスチャン・ベッテル", color: "#1E41FF", isLegend: true, strengthFactor: 1.53 },
       { name: "ニキ・ラウダ", color: "#B80000", isLegend: true, strengthFactor: 1.50 },
-      { name: "キミ・ライコネン", color: "#D40000", isLegend: true, strengthFactor: 1.50 },
+      { name: "キミ・ライコネン", color: "#D40000", isLegend: true, strengthFactor: 1.45 },
 
-      // 現役2026ドライバー22名
       { name: "キミ・アントネッリ", color: "#27F4D2", isLegend: false, realRank: 1 },
       { name: "マックス・フェルスタッペン", color: "#3671C6", isLegend: false, realRank: 2 },
       { name: "ジョージ・ラッセル", color: "#27F4D2", isLegend: false, realRank: 3 },
@@ -454,7 +478,7 @@
     const SEASON_DURATION = 300;
     const PIT_INTERVAL = 60;
     const PIT_DURATION = 10;
-    const EVENT_COUNT = 5; // すべてのイベントを5人ずつ発動
+    const EVENT_COUNT = 5;
     const BASE_TICK_SEC = 0.05;
     const FRAME_MS = 50;
 
@@ -490,6 +514,10 @@
     const leaderHistoryEl = document.getElementById("leaderHistory");
     const eventLogEl = document.getElementById("eventLog");
     const seasonRecordsGrid = document.getElementById("seasonRecordsGrid");
+    const bestRankRankingList = document.getElementById("bestRankRankingList");
+    const bestPointsRankingList = document.getElementById("bestPointsRankingList");
+    const avgPointsRankingList = document.getElementById("avgPointsRankingList");
+    const avgRankRankingList = document.getElementById("avgRankRankingList");
     const champRankingList = document.getElementById("champRankingList");
     const podiumRankingList = document.getElementById("podiumRankingList");
     const totalRankingList = document.getElementById("totalRankingList");
@@ -511,6 +539,12 @@
         podiums: 0,
         wins: 0,
         rank: idx + 1,
+        bestRank: 999,
+        bestPoints: 0,
+        rankSum: 0,
+        rankSamples: 0,
+        seasonPointsSum: 0,
+        seasonPointsSamples: 0,
         boostMult: 1,
         boostUntil: 0,
         stallUntil: 0,
@@ -669,6 +703,8 @@
       sorted.forEach((d, idx) => {
         d.champPoints += (totalCount - idx);
         if (idx < 3) d.podiums += 1;
+        d.seasonPointsSum += d.seasonPoints;
+        d.seasonPointsSamples += 1;
       });
 
       const winner = sorted[0];
@@ -726,7 +762,6 @@
         d.totalPoints += gain;
       });
 
-      // 1分ごと：5人ピットストップ（10秒停止＆イベント無効・全員均等確率）
       if (seasonTime >= nextPitTime && seasonTime < SEASON_DURATION) {
         nextPitTime += PIT_INTERVAL;
         const pitDrivers = pickUniqueWeighted(drivers, EVENT_COUNT, () => 1);
@@ -738,7 +773,6 @@
         queueLog(`🛞 ピットストップ5人（10秒停止）：${pitDrivers.map((d) => d.name).join("・")}`, "#a371f7", seasonTime);
       }
 
-      // 3秒ごと：ブースト5人 ＋ ビッグボーナス5人
       if (seasonTime >= nextBoostBonusTime) {
         nextBoostBonusTime += 3;
         const pool = getActiveDrivers();
@@ -769,7 +803,6 @@
         queueLog("🔥 全員が今季30,000pt突破！5秒ごとのマイナスイベント（5人）解禁！", "#d29922", seasonTime);
       }
 
-      // 5秒ごと：失速5人 ＋ マイナス5人
       if (seasonTime >= nextStallPenaltyTime) {
         nextStallPenaltyTime += 5;
         const pool = getActiveDrivers();
@@ -798,7 +831,12 @@
 
       const sorted = [...drivers].sort((a, b) => b.seasonPoints - a.seasonPoints);
       sorted.forEach((d, idx) => {
-        d.rank = idx + 1;
+        const currentRank = idx + 1;
+        d.rank = currentRank;
+        if (currentRank < d.bestRank) d.bestRank = currentRank;
+        if (d.seasonPoints > d.bestPoints) d.bestPoints = d.seasonPoints;
+        d.rankSum += currentRank;
+        d.rankSamples += 1;
       });
 
       const leader = sorted[0];
@@ -830,6 +868,22 @@
       if (!waitingNextSeasonStart) {
         updateUI();
       }
+    }
+
+    function getAvgSeasonPoints(d) {
+      // 完了シーズンがあればその平均、まだ1シーズン目途中なら現在のシーズンptを表示
+      if (d.seasonPointsSamples > 0) {
+        const completedAvg = d.seasonPointsSum / d.seasonPointsSamples;
+        if (!waitingNextSeasonStart && seasonTime > 0) {
+          return (d.seasonPointsSum + d.seasonPoints) / (d.seasonPointsSamples + 1);
+        }
+        return completedAvg;
+      }
+      return d.seasonPoints;
+    }
+
+    function getAvgRank(d) {
+      return d.rankSamples > 0 ? d.rankSum / d.rankSamples : d.rank;
     }
 
     function updateUI(sorted) {
@@ -876,6 +930,56 @@
           gapEl.className = "gap";
         }
       });
+
+      // 🏅 最高順位ランキング（同率なら最高ポイントが高い方が上）
+      const bestRankSorted = [...drivers].sort((a, b) => {
+        if (a.bestRank !== b.bestRank) return a.bestRank - b.bestRank;
+        return b.bestPoints - a.bestPoints;
+      });
+      bestRankRankingList.innerHTML = bestRankSorted
+        .map((d, i) => `
+          <div class="full-rank-item" style="border-left-color:${d.color};">
+            <span class="${d.isLegend ? "legend-name" : ""}"><strong>${i + 1}.</strong> ${d.isLegend ? "★" : ""}${d.name}</span>
+            <span>
+              <strong style="color:#ffd700;">${d.bestRank === 999 ? "-" : d.bestRank + "位"}</strong>
+              <span class="sub-metric">最高:${d.bestPoints.toLocaleString()}pt</span>
+            </span>
+          </div>
+        `)
+        .join("");
+
+      // 🚀 最高ポイントランキング
+      const bestPtsSorted = [...drivers].sort((a, b) => b.bestPoints - a.bestPoints || a.bestRank - b.bestRank);
+      bestPointsRankingList.innerHTML = bestPtsSorted
+        .map((d, i) => `
+          <div class="full-rank-item" style="border-left-color:${d.color};">
+            <span class="${d.isLegend ? "legend-name" : ""}"><strong>${i + 1}.</strong> ${d.isLegend ? "★" : ""}${d.name}</span>
+            <span style="color:#3fb950;font-weight:bold;">${d.bestPoints.toLocaleString()}pt</span>
+          </div>
+        `)
+        .join("");
+
+      // 📈 平均ポイントランキング
+      const avgPtsSorted = [...drivers].sort((a, b) => getAvgSeasonPoints(b) - getAvgSeasonPoints(a));
+      avgPointsRankingList.innerHTML = avgPtsSorted
+        .map((d, i) => `
+          <div class="full-rank-item" style="border-left-color:${d.color};">
+            <span class="${d.isLegend ? "legend-name" : ""}"><strong>${i + 1}.</strong> ${d.isLegend ? "★" : ""}${d.name}</span>
+            <span style="color:#79c0ff;font-weight:bold;">${Math.round(getAvgSeasonPoints(d)).toLocaleString()}pt</span>
+          </div>
+        `)
+        .join("");
+
+      // 📉 平均順位ランキング（小さいほど上位）
+      const avgRankSorted = [...drivers].sort((a, b) => getAvgRank(a) - getAvgRank(b));
+      avgRankRankingList.innerHTML = avgRankSorted
+        .map((d, i) => `
+          <div class="full-rank-item" style="border-left-color:${d.color};">
+            <span class="${d.isLegend ? "legend-name" : ""}"><strong>${i + 1}.</strong> ${d.isLegend ? "★" : ""}${d.name}</span>
+            <span style="color:#d2a8ff;font-weight:bold;">${getAvgRank(d).toFixed(2)}位</span>
+          </div>
+        `)
+        .join("");
 
       const timeSorted = [...drivers].sort((a, b) => b.leaderTime - a.leaderTime);
       leaderRankingEl.innerHTML = timeSorted
