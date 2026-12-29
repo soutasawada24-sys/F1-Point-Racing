@@ -130,7 +130,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      transition: transform 0.18s linear;
+      transition: transform 0.16s linear;
     }
     .rank {
       width: 24px;
@@ -173,7 +173,6 @@
       position: relative;
       overflow: hidden;
     }
-    /* レジェンド用キラキラアニメーション */
     .bar.legend-sparkle {
       box-shadow: 0 0 10px rgba(255, 255, 255, 0.35), inset 0 0 6px rgba(255, 255, 255, 0.45);
     }
@@ -333,6 +332,7 @@
     <button class="speed-btn" data-speed="2">2x</button>
     <button class="speed-btn" data-speed="5">5x</button>
     <button class="speed-btn" data-speed="10">10x</button>
+    <button class="speed-btn" data-speed="25">25x</button>
     <div class="status">
       <span id="seasonDisplay"><strong>Season 1</strong></span>
       <span id="timeDisplay">残り: 5:00</span>
@@ -415,18 +415,15 @@
   </div>
 
   <script>
-    // 現役22名 ＋ レジェンド7名 ＝ 合計29名
     const DRIVERS_DATA = [
-      // レジェンド勢（キラキラバー＋現役トップ勢と比較した強さ）
-      { name: "ミハエル・シューマッハ", color: "#DC0000", isLegend: true, badge: "★LEGEND", strengthFactor: 1.72 },
-      { name: "アイルトン・セナ", color: "#FF1801", isLegend: true, badge: "★LEGEND", strengthFactor: 1.71 },
-      { name: "ファン・マヌエル・ファンジオ", color: "#A8B5B2", isLegend: true, badge: "★LEGEND", strengthFactor: 1.69 },
-      { name: "アラン・プロスト", color: "#E6002B", isLegend: true, badge: "★LEGEND", strengthFactor: 1.66 },
-      { name: "セバスチャン・ベッテル", color: "#1E41FF", isLegend: true, badge: "★LEGEND", strengthFactor: 1.65 },
-      { name: "ニキ・ラウダ", color: "#B80000", isLegend: true, badge: "★LEGEND", strengthFactor: 1.63 },
-      { name: "キミ・ライコネン", color: "#D40000", isLegend: true, badge: "★LEGEND", strengthFactor: 1.56 },
+      { name: "ミハエル・シューマッハ", color: "#DC0000", isLegend: true, strengthFactor: 1.72 },
+      { name: "アイルトン・セナ", color: "#FF1801", isLegend: true, strengthFactor: 1.71 },
+      { name: "ファン・マヌエル・ファンジオ", color: "#A8B5B2", isLegend: true, strengthFactor: 1.69 },
+      { name: "アラン・プロスト", color: "#E6002B", isLegend: true, strengthFactor: 1.66 },
+      { name: "セバスチャン・ベッテル", color: "#1E41FF", isLegend: true, strengthFactor: 1.65 },
+      { name: "ニキ・ラウダ", color: "#B80000", isLegend: true, strengthFactor: 1.63 },
+      { name: "キミ・ライコネン", color: "#D40000", isLegend: true, strengthFactor: 1.56 },
 
-      // 現役2026ドライバー22名
       { name: "キミ・アントネッリ", color: "#27F4D2", isLegend: false, realRank: 1 },
       { name: "マックス・フェルスタッペン", color: "#3671C6", isLegend: false, realRank: 2 },
       { name: "ジョージ・ラッセル", color: "#27F4D2", isLegend: false, realRank: 3 },
@@ -454,6 +451,8 @@
     const SEASON_DURATION = 300;
     const PIT_INTERVAL = 60;
     const PIT_DURATION = 10;
+    const BASE_TICK_SEC = 0.05;
+    const FRAME_MS = 50;
 
     let drivers = [];
     let running = false;
@@ -474,6 +473,7 @@
     let leaderStreaks = [];
     let winRecords = [];
     let seasonArchive = [];
+    let pendingLogs = [];
 
     const chartEl = document.getElementById("chart");
     const tickerEl = document.getElementById("ticker");
@@ -503,8 +503,8 @@
           : 1.0 + Math.pow((22 - d.realRank) / 21, 1.35) * 0.70,
         seasonPoints: 0,
         totalPoints: 0,
-        champPoints: 0, // 1位=29pt 〜 最下位=1pt の累積
-        podiums: 0,     // 1〜3位の合計回数
+        champPoints: 0,
+        podiums: 0,
         wins: 0,
         rank: idx + 1,
         boostMult: 1,
@@ -519,7 +519,7 @@
       drivers.forEach((d) => {
         const row = document.createElement("div");
         row.className = "row";
-        const labelPrefix = d.isLegend ? `★` : `[実${d.realRank}]`;
+        const labelPrefix = d.isLegend ? "★" : `[実${d.realRank}]`;
         row.innerHTML = `
           <div class="rank">1</div>
           <div class="name ${d.isLegend ? "legend-name" : ""}">
@@ -551,6 +551,7 @@
       leaderStreaks = [];
       winRecords = [];
       seasonArchive = [];
+      pendingLogs = [];
 
       eventLogEl.innerHTML = "";
       leaderHistoryEl.innerHTML = "まだ記録がありません";
@@ -560,17 +561,30 @@
       updateUI();
     }
 
-    function addLog(msg, color = "#f0f6fc") {
-      tickerEl.textContent = msg;
-      tickerEl.style.borderLeftColor = color;
-      const div = document.createElement("div");
-      div.className = "log-item";
-      div.style.color = color;
-      div.textContent = `[S${season} ${formatTime(seasonTime)}] ${msg}`;
-      eventLogEl.prepend(div);
-      while (eventLogEl.children.length > 60) {
+    function queueLog(msg, color = "#f0f6fc", timeSec = seasonTime) {
+      pendingLogs.push({ msg, color, season, timeSec });
+    }
+
+    function flushLogs() {
+      if (pendingLogs.length === 0) return;
+      const latest = pendingLogs[pendingLogs.length - 1];
+      tickerEl.textContent = latest.msg;
+      tickerEl.style.borderLeftColor = latest.color;
+
+      const frag = document.createDocumentFragment();
+      for (let i = pendingLogs.length - 1; i >= 0; i--) {
+        const item = pendingLogs[i];
+        const div = document.createElement("div");
+        div.className = "log-item";
+        div.style.color = item.color;
+        div.textContent = `[S${item.season} ${formatTime(item.timeSec)}] ${item.msg}`;
+        frag.appendChild(div);
+      }
+      eventLogEl.prepend(frag);
+      while (eventLogEl.children.length > 80) {
         eventLogEl.removeChild(eventLogEl.lastChild);
       }
+      pendingLogs = [];
     }
 
     function formatTime(sec) {
@@ -639,15 +653,15 @@
 
       leaderHistoryEl.innerHTML = "まだ記録がありません";
       startBtn.textContent = "▶ スタート";
-      addLog(`🚦 Season ${season} スタート！今季ポイントがリセットされました！`, "#58a6ff");
+      queueLog(`🚦 Season ${season} スタート！（${speed}倍速）`, "#58a6ff", 0);
+      flushLogs();
     }
 
     function finishSeason() {
       pauseLoop();
       const sorted = [...drivers].sort((a, b) => b.seasonPoints - a.seasonPoints);
-      const totalCount = sorted.length; // 29
+      const totalCount = sorted.length;
 
-      // 順位ポイント付与（1位=29pt〜最下位=1pt）＆表彰台カウント
       sorted.forEach((d, idx) => {
         d.champPoints += (totalCount - idx);
         if (idx < 3) d.podiums += 1;
@@ -685,16 +699,17 @@
       });
       waitingNextSeasonStart = true;
       startBtn.textContent = `▶ Season ${season + 1} スタート`;
-      addLog(
-        `🏁 Season ${season} 終了！優勝：${winner.name}（${winner.seasonPoints.toLocaleString()}pt）！「Season ${season + 1} スタート」を押すまでこのまま表示します。`,
-        "#e3b341"
+      queueLog(
+        `🏁 Season ${season} 終了！優勝：${winner.name}（${winner.seasonPoints.toLocaleString()}pt）！`,
+        "#e3b341",
+        seasonTime
       );
+      flushLogs();
       updateUI(sorted);
     }
 
-    function step() {
-      const dt = 0.05;
-      seasonTime += dt;
+    function simulateOneTick() {
+      seasonTime += BASE_TICK_SEC;
 
       drivers.forEach((d) => {
         if (isInPit(d)) return;
@@ -715,7 +730,7 @@
           d.boostUntil = 0;
           d.stallUntil = 0;
         });
-        addLog(`🛞 ピットストップ（10秒停止）：${pitDrivers.map((d) => d.name).join("・")}`, "#a371f7");
+        queueLog(`🛞 ピットストップ（10秒停止）：${pitDrivers.map((d) => d.name).join("・")}`, "#a371f7", seasonTime);
       }
 
       if (seasonTime >= nextBoostBonusTime) {
@@ -740,12 +755,12 @@
           bonusMsgs.push(`${d.name}(+${bonus.toLocaleString()})`);
         });
 
-        addLog(`🚀 ブースト：${boostMsgs.join(" / ")} ｜ 💰 ボーナス：${bonusMsgs.join(" / ")}`, "#3fb950");
+        queueLog(`🚀 ブースト：${boostMsgs.join(" / ")} ｜ 💰 ボーナス：${bonusMsgs.join(" / ")}`, "#3fb950", seasonTime);
       }
 
       if (!allOver30k && drivers.every((d) => d.seasonPoints >= 30000)) {
         allOver30k = true;
-        addLog("🔥 全員が今季30,000pt突破！5秒ごとのマイナスイベントが解禁されました！", "#d29922");
+        queueLog("🔥 全員が今季30,000pt突破！5秒ごとのマイナスイベント解禁！", "#d29922", seasonTime);
       }
 
       if (seasonTime >= nextStallPenaltyTime) {
@@ -771,7 +786,7 @@
           msg += ` ｜ 💥 マイナス：${penMsgs.join(" / ")}`;
         }
 
-        addLog(msg, "#f85149");
+        queueLog(msg, "#f85149", seasonTime);
       }
 
       const sorted = [...drivers].sort((a, b) => b.seasonPoints - a.seasonPoints);
@@ -780,7 +795,7 @@
       });
 
       const leader = sorted[0];
-      leader.leaderTime += dt;
+      leader.leaderTime += BASE_TICK_SEC;
       if (currentLeaderId === null) {
         currentLeaderId = leader.id;
         currentLeaderStartTime = seasonTime;
@@ -794,10 +809,22 @@
 
       if (seasonTime >= SEASON_DURATION) {
         finishSeason();
-        return;
+        return false;
       }
+      return true;
+    }
 
-      updateUI(sorted);
+    function frameLoop() {
+      if (!running || waitingNextSeasonStart) return;
+      const ticksPerFrame = speed; // 1x=1, 2x=2, 5x=5, 10x=10, 25x=25
+      for (let i = 0; i < ticksPerFrame; i++) {
+        const keepGoing = simulateOneTick();
+        if (!keepGoing) break;
+      }
+      flushLogs();
+      if (!waitingNextSeasonStart) {
+        updateUI();
+      }
     }
 
     function updateUI(sorted) {
@@ -808,10 +835,10 @@
       seasonDisplay.innerHTML = `<strong>Season ${season}</strong>`;
       if (waitingNextSeasonStart) {
         timeDisplay.textContent = "残り: 0:00（終了）";
-        modeDisplay.textContent = `状態: 最終記録表示中（次シーズン待ち）`;
+        modeDisplay.textContent = `状態: 最終記録表示中（${speed}x待機）`;
       } else {
         timeDisplay.textContent = `残り: ${formatTime(SEASON_DURATION - seasonTime)}`;
-        modeDisplay.textContent = running ? "状態: レース中" : "状態: 停止中";
+        modeDisplay.textContent = running ? `状態: レース中（${speed}x）` : "状態: 停止中";
       }
 
       sorted.forEach((d, idx) => {
@@ -845,7 +872,6 @@
         }
       });
 
-      // 1位維持時間ランキング（全員表示）
       const timeSorted = [...drivers].sort((a, b) => b.leaderTime - a.leaderTime);
       leaderRankingEl.innerHTML = timeSorted
         .map((d, i) => `
@@ -856,7 +882,6 @@
         `)
         .join("");
 
-      // シーズンポイントランキング（全員）
       const champSorted = [...drivers].sort((a, b) => b.champPoints - a.champPoints || b.totalPoints - a.totalPoints);
       champRankingList.innerHTML = champSorted
         .map((d, i) => `
@@ -867,7 +892,6 @@
         `)
         .join("");
 
-      // 表彰台回数ランキング（全員）
       const podiumSorted = [...drivers].sort((a, b) => b.podiums - a.podiums || b.wins - a.wins || b.champPoints - a.champPoints);
       podiumRankingList.innerHTML = podiumSorted
         .map((d, i) => `
@@ -878,7 +902,6 @@
         `)
         .join("");
 
-      // 通算ポイントランキング（全員）
       const totalSorted = [...drivers].sort((a, b) => b.totalPoints - a.totalPoints);
       totalRankingList.innerHTML = totalSorted
         .map((d, i) => `
@@ -889,19 +912,16 @@
         `)
         .join("");
 
-      // 優勝回数ランキング
       const winSorted = [...drivers].filter((d) => d.wins > 0).sort((a, b) => b.wins - a.wins);
       winRankingEl.innerHTML = winSorted.length
         ? winSorted.map((d, i) => `<div class="rank-item"><span>${i + 1}. ${d.isLegend ? "★" : ""}${d.name}</span><span>${d.wins}勝</span></div>`).join("")
         : "<div>まだ優勝記録がありません</div>";
 
-      // 優勝時ポイント歴代TOP
       const highSorted = [...winRecords].sort((a, b) => b.points - a.points);
       highScoreRankingEl.innerHTML = highSorted.length
         ? highSorted.slice(0, 10).map((w, i) => `<div class="rank-item"><span>${i + 1}. ${w.name} (S${w.season})</span><span>${w.points.toLocaleString()}pt</span></div>`).join("")
         : "<div>まだ優勝記録がありません</div>";
 
-      // 1位交代履歴
       const currentStreak =
         !waitingNextSeasonStart && currentLeaderId !== null
           ? [{ name: drivers.find((d) => d.id === currentLeaderId).name, sec: Math.round(seasonTime - currentLeaderStartTime), active: true }]
@@ -946,8 +966,7 @@
         beginNextSeasonFromButton();
       }
       running = true;
-      const intervalMs = Math.max(5, Math.round(50 / speed));
-      timerId = setInterval(step, intervalMs);
+      timerId = setInterval(frameLoop, FRAME_MS);
       updateUI();
     }
 
@@ -957,6 +976,7 @@
         clearInterval(timerId);
         timerId = null;
       }
+      flushLogs();
       updateUI();
     }
 
@@ -972,10 +992,7 @@
         document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         speed = Number(btn.dataset.speed);
-        if (running) {
-          pauseLoop();
-          startLoop();
-        }
+        updateUI();
       });
     });
 
