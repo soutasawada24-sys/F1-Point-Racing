@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>2026 F1 現役＆レジェンド シーズン制チャートレース</title>
+  <title>2026 F1 現役＆レジェンド30人 シーズン制チャートレース</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -135,7 +135,7 @@
     }
     .chart {
       position: relative;
-      height: 928px;
+      height: 960px; /* 30人 × 32px */
     }
     .row {
       position: absolute;
@@ -159,7 +159,7 @@
       color: #8b949e;
     }
     .name {
-      width: 205px;
+      width: 220px;
       font-size: 12px;
       white-space: nowrap;
       overflow: hidden;
@@ -339,7 +339,7 @@
 </head>
 <body>
 
-  <h1>🏎️ 2026 F1 現役22人＋レジェンド7人 チャートレース</h1>
+  <h1>🏎️ 2026 F1 現役＆レジェンド 30人 チャートレース</h1>
 
   <div class="controls">
     <button class="tab-btn active" data-tab="race">🏁 レース画面</button>
@@ -362,14 +362,14 @@
     </div>
   </div>
 
-  <div class="ticker" id="ticker">「スタート」ボタンを押してSeason 1を開始してください！（全イベント5人ずつ発動）</div>
+  <div class="ticker" id="ticker">「スタート」ボタンを押してSeason 1を開始してください！（30位=1.00倍〜1位=1.58倍 / 0.02刻み）</div>
 
   <div id="raceView">
     <div class="layout">
       <div class="chart-box">
         <div class="chart-header">
           <span style="width:24px;text-align:right;">順</span>
-          <span style="width:205px;text-align:right;">ドライバー（★＝レジェンド）</span>
+          <span style="width:220px;text-align:right;">ドライバー（★＝レジェンド）</span>
           <span style="flex:1;">シーズンポイント推移</span>
           <span style="width:235px;display:flex;justify-content:space-between;">
             <span style="min-width:72px;text-align:right;">今季pt</span>
@@ -430,7 +430,7 @@
       </div>
 
       <div class="bottom-ranking-box">
-        <h2>🌟 シーズンポイントランキング（1位=29pt〜最下位=1pt）</h2>
+        <h2>🌟 シーズンポイントランキング（1位=30pt〜最下位=1pt）</h2>
         <div class="ranking-list-full" id="champRankingList"></div>
       </div>
 
@@ -457,40 +457,44 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "f1_2026_chart_race_save_v6";
+    const STORAGE_KEY = "f1_2026_chart_race_save_v7_30";
 
+    // 全30人：最下位30位 = 1.00倍、1位上がるごとに +0.02倍（1位 = 1.58倍）
     const DRIVERS_DATA = [
-      { name: "ミハエル・シューマッハ", color: "#DC0000", isLegend: true, strengthFactor: 1.70 },
-      { name: "アイルトン・セナ", color: "#F5D000", isLegend: true, strengthFactor: 1.66 },
-      { name: "ファン・マヌエル・ファンジオ", color: "#A8B5B2", isLegend: true, strengthFactor: 1.55 },
-      { name: "アラン・プロスト", color: "#E6002B", isLegend: true, strengthFactor: 1.52 },
-      { name: "セバスチャン・ベッテル", color: "#1E41FF", isLegend: true, strengthFactor: 1.50 },
-      { name: "ニキ・ラウダ", color: "#B80000", isLegend: true, strengthFactor: 1.48 },
-      { name: "キミ・ライコネン", color: "#D40000", isLegend: true, strengthFactor: 1.45 },
-
-      { name: "キミ・アントネッリ", color: "#27F4D2", isLegend: false, realRank: 1 },
-      { name: "マックス・フェルスタッペン", color: "#3671C6", isLegend: false, realRank: 2 },
-      { name: "ジョージ・ラッセル", color: "#27F4D2", isLegend: false, realRank: 3 },
-      { name: "ランド・ノリス", color: "#FF8000", isLegend: false, realRank: 4 },
-      { name: "ルイス・ハミルトン", color: "#E80020", isLegend: false, realRank: 5 },
-      { name: "シャルル・ルクレール", color: "#E80020", isLegend: false, realRank: 6 },
-      { name: "オスカー・ピアストリ", color: "#FF8000", isLegend: false, realRank: 7 },
-      { name: "アイザック・ハジャー", color: "#3671C6", isLegend: false, realRank: 8 },
-      { name: "リアム・ローソン", color: "#6692FF", isLegend: false, realRank: 9 },
-      { name: "ピエール・ガスリー", color: "#0093CC", isLegend: false, realRank: 10 },
-      { name: "アービッド・リンドブラッド", color: "#6692FF", isLegend: false, realRank: 11 },
-      { name: "フランコ・コラピント", color: "#0093CC", isLegend: false, realRank: 12 },
-      { name: "オリバー・ベアマン", color: "#B6BABD", isLegend: false, realRank: 13 },
-      { name: "ガブリエル・ボルトレト", color: "#52E252", isLegend: false, realRank: 14 },
-      { name: "ニコ・ヒュルケンベルグ", color: "#52E252", isLegend: false, realRank: 15 },
-      { name: "カルロス・サインツ", color: "#64C4FF", isLegend: false, realRank: 16 },
-      { name: "エステバン・オコン", color: "#B6BABD", isLegend: false, realRank: 17 },
-      { name: "フェルナンド・アロンソ", color: "#229971", isLegend: false, realRank: 18 },
-      { name: "アレクサンダー・アルボン", color: "#64C4FF", isLegend: false, realRank: 19 },
-      { name: "ランス・ストロール", color: "#229971", isLegend: false, realRank: 20 },
-      { name: "バルテリ・ボッタス", color: "#F5C518", isLegend: false, realRank: 21 },
-      { name: "セルジオ・ペレス", color: "#F5C518", isLegend: false, realRank: 22 }
-    ];
+      { rankPos: 1,  name: "ミハエル・シューマッハ", color: "#DC0000", isLegend: true },
+      { rankPos: 2,  name: "ルイス・ハミルトン", color: "#E80020", isLegend: false },
+      { rankPos: 3,  name: "ファン・マヌエル・ファンジオ", color: "#A8B5B2", isLegend: true },
+      { rankPos: 4,  name: "アイルトン・セナ", color: "#F5D000", isLegend: true },
+      { rankPos: 5,  name: "アラン・プロスト", color: "#E6002B", isLegend: true },
+      { rankPos: 6,  name: "マックス・フェルスタッペン", color: "#3671C6", isLegend: false },
+      { rankPos: 7,  name: "セバスチャン・ベッテル", color: "#1E41FF", isLegend: true },
+      { rankPos: 8,  name: "ニキ・ラウダ", color: "#B80000", isLegend: true },
+      { rankPos: 9,  name: "ジャッキー・スチュワート", color: "#004225", isLegend: true },
+      { rankPos: 10, name: "ジム・クラーク", color: "#006A4E", isLegend: true },
+      { rankPos: 11, name: "フェルナンド・アロンソ", color: "#229971", isLegend: false },
+      { rankPos: 12, name: "アンドレア・キミ・アントネッリ", color: "#27F4D2", isLegend: false },
+      { rankPos: 13, name: "ランド・ノリス", color: "#FF8000", isLegend: false },
+      { rankPos: 14, name: "ジョージ・ラッセル", color: "#27F4D2", isLegend: false },
+      { rankPos: 15, name: "シャルル・ルクレール", color: "#E80020", isLegend: false },
+      { rankPos: 16, name: "バルテリ・ボッタス", color: "#F5C518", isLegend: false },
+      { rankPos: 17, name: "オスカー・ピアストリ", color: "#FF8000", isLegend: false },
+      { rankPos: 18, name: "セルジオ・ペレス", color: "#F5C518", isLegend: false },
+      { rankPos: 19, name: "カルロス・サインツJr.", color: "#64C4FF", isLegend: false },
+      { rankPos: 20, name: "ピエール・ガスリー", color: "#0093CC", isLegend: false },
+      { rankPos: 21, name: "エステバン・オコン", color: "#B6BABD", isLegend: false },
+      { rankPos: 22, name: "アイザック・ハジャー", color: "#3671C6", isLegend: false },
+      { rankPos: 23, name: "ニコ・ヒュルケンベルグ", color: "#52E252", isLegend: false },
+      { rankPos: 24, name: "アレクサンダー・アルボン", color: "#64C4FF", isLegend: false },
+      { rankPos: 25, name: "リアム・ローソン", color: "#6692FF", isLegend: false },
+      { rankPos: 26, name: "ランス・ストロール", color: "#229971", isLegend: false },
+      { rankPos: 27, name: "アービッド・リンドブラッド", color: "#6692FF", isLegend: false },
+      { rankPos: 28, name: "フランコ・コラピント", color: "#0093CC", isLegend: false },
+      { rankPos: 29, name: "オリバー・ベアマン", color: "#B6BABD", isLegend: false },
+      { rankPos: 30, name: "ガブリエル・ボルトレト", color: "#52E252", isLegend: false }
+    ].map((d) => ({
+      ...d,
+      strengthFactor: Number((1.00 + (30 - d.rankPos) * 0.02).toFixed(2))
+    }));
 
     const SEASON_DURATION = 300;
     const PIT_INTERVAL = 60;
@@ -592,11 +596,11 @@
       drivers.forEach((d) => {
         const row = document.createElement("div");
         row.className = "row";
-        const labelPrefix = d.isLegend ? "★" : `[実${d.realRank}]`;
+        const star = d.isLegend ? "★" : "";
         row.innerHTML = `
           <div class="rank">1</div>
           <div class="name ${d.isLegend ? "legend-name" : ""}">
-            <span class="real-pos">${labelPrefix}</span>${d.name}
+            <span class="real-pos">[${d.rankPos}位:${d.strengthFactor.toFixed(2)}x]</span>${star}${d.name}
           </div>
           <div class="bar-wrap">
             <div class="bar ${d.isLegend ? "legend-sparkle" : ""}" style="background:${d.color};"></div>
@@ -622,13 +626,11 @@
     function resetDriversData() {
       drivers = DRIVERS_DATA.map((d, idx) => ({
         id: idx,
+        rankPos: d.rankPos,
         name: d.name,
         color: d.color,
         isLegend: d.isLegend,
-        realRank: d.realRank || null,
-        strengthFactor: d.isLegend
-          ? d.strengthFactor
-          : 1.0 + Math.pow((22 - d.realRank) / 21, 1.35) * 0.70,
+        strengthFactor: d.strengthFactor,
         seasonPoints: 0,
         totalPoints: 0,
         champPoints: 0,
@@ -704,13 +706,11 @@
           return {
             ...saved,
             id: idx,
+            rankPos: base.rankPos,
             name: base.name,
             color: base.color,
             isLegend: base.isLegend,
-            realRank: base.realRank || null,
-            strengthFactor: base.isLegend
-              ? base.strengthFactor
-              : 1.0 + Math.pow((22 - base.realRank) / 21, 1.35) * 0.70,
+            strengthFactor: base.strengthFactor,
             seasonPoints: Number.isFinite(saved.seasonPoints) ? saved.seasonPoints : 0,
             totalPoints: Number.isFinite(saved.totalPoints) ? saved.totalPoints : 0,
             champPoints: Number.isFinite(saved.champPoints) ? saved.champPoints : 0,
@@ -772,7 +772,7 @@
         startBtn.textContent = "▶ スタート";
         tickerEl.textContent = restored
           ? `保存データ復元完了！Season ${season}（${formatTime(seasonTime)}経過）から再開できます。`
-          : "「スタート」ボタンを押してSeason 1を開始してください！（全イベント5人ずつ発動）";
+          : "「スタート」ボタンを押してSeason 1を開始してください！（30位=1.00倍〜1位=1.58倍 / 0.02刻み）";
       }
 
       renderRecordsPage();
